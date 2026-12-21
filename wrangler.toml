@@ -22,6 +22,7 @@ TURNSTILE_SITE_KEY = "0x4AAAAAAG6IYs3f8XxC-mJm"
 
 # Secrets (set with `npx wrangler secret put <NAME>`, never commit):
 #   OTCHARTS_API_KEY
+#   TWELVEDATA_API_KEY   # optional; normally set from admin dashboard
 #   TURNSTILE_SECRET_KEY   # Turnstile secret key; human check needs BOTH keys
 # Other vars:
 #   MOCK_DATA = "1"   # dev-only mock mode, clearly labelled TEST. Never in production.

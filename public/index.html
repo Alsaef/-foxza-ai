@@ -91,7 +91,6 @@ input[type=password]:focus{border-color:var(--green);box-shadow:0 0 14px rgba(0,
   <div class="testbar" style="border-style:solid;font-weight:700;font-size:13px;line-height:1.6">
     📢 নির্দেশিকা: এই বটটি শুধুমাত্র <span style="color:#fff">Pocket Option</span> ব্রোকারের জন্য প্রযোজ্য। অন্য কোনো ব্রোকারে এর সিগন্যাল ব্যবহার করবেন না।
   </div>
-  <div class="testbar">⚠ টেস্ট ভার্সন — শুধুমাত্র ডেমো অ্যাকাউন্টে ব্যবহার করুন</div>
 
   <!-- LOGIN -->
   <section id="login" class="card">
@@ -189,8 +188,8 @@ input[type=password]:focus{border-color:var(--green);box-shadow:0 0 14px rgba(0,
   </div>
 
   <div class="warn">
-    এটি একটি টেস্ট ভার্সন। সিগন্যাল লাভের গ্যারান্টি নয়; ট্রেডিংয়ে ঝুঁকি আছে।<br>
-    আগে ডেমো অ্যাকাউন্টে যাচাই করুন। &copy; Foxza AI Community
+    সিগন্যাল লাভের গ্যারান্টি নয়; ট্রেডিংয়ে ঝুঁকি আছে।<br>
+    &copy; Foxza AI Community
   </div>
 </div>
 
@@ -468,7 +467,7 @@ async function getSignal(){
       document.getElementById("fTime").textContent=fmt(s.entryAt);
     }
     document.getElementById("rWhy").innerHTML=s.reasons.map(x=>"• "+x).join("<br>")+
-      "<br><br><i>ডাটা সোর্স: "+s.source+"<br>ডেমো অ্যাকাউন্টে যাচাই করুন</i>";
+      "<br><br><i>ডাটা সোর্স: "+s.source+"</i>";
     document.getElementById("result").style.display="block";
     loadHistory();
   }catch(e){

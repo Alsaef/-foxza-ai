@@ -77,6 +77,26 @@ Docs: https://otcharts.com/api · Pricing: https://otcharts.com/pricing
 > no refunds) once you decide the live test is worth it. Re-check the pricing
 > page before paying — this status may change.
 
+## Twelve Data key (Forex / Real Market, personal testing)
+
+Real-market (Forex) signals use Twelve Data when a key is set, otherwise they
+fall back to the OTCharts forex venue. OTC signals always use OTCharts.
+
+1. Create a free account at https://twelvedata.com with your own email.
+2. Copy your API key from the dashboard — **never send it in chat, never commit it**.
+3. Log in to the admin dashboard (`/admin/`) and paste the key into the
+   **Twelve Data API Key (Forex / Real Market)** card, then press save.
+   It is stored server-side in D1 (`settings` table), only used by the
+   backend, and never shown again (last 4 characters only). Terminal
+   alternative: `npx wrangler secret put TWELVEDATA_API_KEY` (dashboard key wins).
+
+> **Free plan = personal/internal testing only.** Twelve Data's free tier
+> (~8 requests/minute, 800/day) must not be shown to other users or used
+> commercially. Use it only on your own testing account; for real users,
+> buy a paid Twelve Data plan or the OTCharts forex book. Supported
+> timeframes: 1m, 5m, 15m, 30m, 1h, 4h, 1d. Real market is closed Sat/Sun
+> (Bangladesh time) as before.
+
 ## Human check — Cloudflare Turnstile (free)
 
 Login (user + admin) and the first-admin setup page can show a Cloudflare

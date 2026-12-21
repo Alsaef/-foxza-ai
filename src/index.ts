@@ -3,12 +3,14 @@ import { getCookie, setCookie, deleteCookie } from "hono/cookie";
 import { analyzeCloses, nextCandleBoundary, volatilityPips } from "./signal.ts";
 import { PAIRS, findPair } from "./pairs.ts";
 import { verifyPassword, hashPassword, newSessionToken, hashToken } from "./auth.ts";
-import { fetchCloses, LiveDataError } from "./otcharts.ts";
+import { fetchCloses, LiveDataError, testOtchartsKey } from "./otcharts.ts";
+import { fetchTwelveDataCloses, testTwelveDataKey } from "./twelvedata.ts";
 
 export interface Env {
   DB: D1Database;
   ASSETS: Fetcher;
   OTCHARTS_API_KEY?: string;
+  TWELVEDATA_API_KEY?: string; // optional env fallback; normally set from admin dashboard
   MOCK_DATA?: string; // "1" = dev-only mock mode, clearly labelled TEST
   TURNSTILE_SITE_KEY?: string; // public var (wrangler.toml [vars]); empty = human check off
   TURNSTILE_SECRET_KEY?: string; // secret (wrangler secret put); never commit
@@ -49,6 +51,7 @@ async function requireAuth(c: any, next: any) {
 // terminal/secret commands. The stored key is only ever used server-side and
 // is never returned by any API (masked status only: set/not-set + last 4).
 const OTCHARTS_KEY_SETTING = "otcharts_api_key";
+const TWELVEDATA_KEY_SETTING = "twelvedata_api_key";
 
 async function getSetting(env: Env, key: string): Promise<{ value: string; updated_at: number } | null> {
   try {
@@ -61,22 +64,33 @@ async function getSetting(env: Env, key: string): Promise<{ value: string; updat
   }
 }
 
-// DB-stored key first, OTCHARTS_API_KEY env secret as fallback.
+// DB-stored key first, env secret as fallback.
 async function resolveOtchartsKey(env: Env): Promise<string | undefined> {
   const stored = await getSetting(env, OTCHARTS_KEY_SETTING);
   return stored?.value || env.OTCHARTS_API_KEY?.trim() || undefined;
 }
 
-app.get("/api/health", async (c) =>
-  c.json({
+async function resolveTwelveDataKey(env: Env): Promise<string | undefined> {
+  const stored = await getSetting(env, TWELVEDATA_KEY_SETTING);
+  return stored?.value || env.TWELVEDATA_API_KEY?.trim() || undefined;
+}
+
+app.get("/api/health", async (c) => {
+  const [otchartsKey, twelveDataKey] = await Promise.all([
+    resolveOtchartsKey(c.env),
+    resolveTwelveDataKey(c.env),
+  ]);
+  return c.json({
     ok: true,
     service: "foxza-ai",
-    liveDataConfigured: Boolean(await resolveOtchartsKey(c.env)),
+    liveDataConfigured: Boolean(otchartsKey || twelveDataKey),
+    otcConfigured: Boolean(otchartsKey),
+    forexConfigured: Boolean(twelveDataKey || otchartsKey),
     mockMode: c.env.MOCK_DATA === "1",
     turnstileEnabled: turnstileEnabled(c.env),
     time: new Date().toISOString(),
-  }),
-);
+  });
+});
 
 // ---------- Cloudflare Turnstile human check ----------
 // Enabled only when BOTH keys are configured. If either is missing, login and
@@ -270,7 +284,12 @@ app.post("/api/signal", requireAuth, async (c) => {
       return c.json({ error: "এই pair এই market-এ পাওয়া যায় না।", code: "PAIR_NOT_IN_MARKET" }, 404);
     }
     try {
-      const result = await fetchCloses(await resolveOtchartsKey(c.env), venue, symbol, tfSeconds);
+      // Real market: Twelve Data (owner's free testing key) first when set,
+      // otherwise the OTCharts forex venue. OTC always uses OTCharts.
+      const twelveDataKey = usesReal ? await resolveTwelveDataKey(c.env) : undefined;
+      const result = twelveDataKey
+        ? await fetchTwelveDataCloses(twelveDataKey, pair.name, symbol, tfSeconds)
+        : await fetchCloses(await resolveOtchartsKey(c.env), venue, symbol, tfSeconds);
       if (result.open === false) {
         return c.json({ error: "এই pair এখন broker-এ বন্ধ আছে। অন্য pair চেষ্টা করো।", code: "PAIR_CLOSED" }, 423);
       }
@@ -346,42 +365,73 @@ async function requireAdmin(c: any, next: any) {
   await next();
 }
 
-// Masked status only — the full key is never sent back to the browser.
-async function otchartsKeyStatus(env: Env) {
-  const stored = await getSetting(env, OTCHARTS_KEY_SETTING);
+// Masked status only — full keys are never sent back to the browser.
+async function keyStatus(env: Env, setting: string, envKey: string | undefined) {
+  const stored = await getSetting(env, setting);
   if (stored) {
-    return {
-      otchartsKeySet: true,
-      otchartsKeyLast4: stored.value.slice(-4),
-      source: "dashboard" as const,
-      updatedAt: stored.updated_at || null,
-    };
+    return { set: true, last4: stored.value.slice(-4), source: "dashboard" as const, updatedAt: stored.updated_at || null };
   }
-  const envKey = env.OTCHARTS_API_KEY?.trim();
-  if (envKey) {
-    return { otchartsKeySet: true, otchartsKeyLast4: envKey.slice(-4), source: "env" as const, updatedAt: null };
-  }
-  return { otchartsKeySet: false, otchartsKeyLast4: null, source: null, updatedAt: null };
+  const fromEnv = envKey?.trim();
+  if (fromEnv) return { set: true, last4: fromEnv.slice(-4), source: "env" as const, updatedAt: null };
+  return { set: false, last4: null, source: null, updatedAt: null };
 }
 
-app.get("/api/admin/settings", requireAdmin, async (c) => c.json(await otchartsKeyStatus(c.env)));
+async function settingsStatus(env: Env) {
+  const [otc, td] = await Promise.all([
+    keyStatus(env, OTCHARTS_KEY_SETTING, env.OTCHARTS_API_KEY),
+    keyStatus(env, TWELVEDATA_KEY_SETTING, env.TWELVEDATA_API_KEY),
+  ]);
+  return {
+    otchartsKeySet: otc.set,
+    otchartsKeyLast4: otc.last4,
+    source: otc.source,
+    updatedAt: otc.updatedAt,
+    twelvedataKeySet: td.set,
+    twelvedataKeyLast4: td.last4,
+    twelvedataSource: td.source,
+    twelvedataUpdatedAt: td.updatedAt,
+  };
+}
 
-app.put("/api/admin/settings/otcharts-key", requireAdmin, async (c) => {
-  const body = await c.req.json().catch(() => ({}));
-  const apiKey = String(body.apiKey || "").trim();
-  if (apiKey.length < 10 || apiKey.length > 200 || !/^[A-Za-z0-9._-]+$/.test(apiKey)) {
-    return c.json({ error: "API key ঠিকমতো বসাও — মাঝখানে ফাঁকা জায়গা (space) থাকা যাবে না। পুরা key-টা আবার copy করে বসাও।" }, 400);
-  }
-  await c.env.DB.prepare(
-    `INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
-     ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
-  ).bind(OTCHARTS_KEY_SETTING, apiKey, Date.now()).run();
-  return c.json({ ok: true, ...(await otchartsKeyStatus(c.env)) });
+app.get("/api/admin/settings", requireAdmin, async (c) => c.json(await settingsStatus(c.env)));
+
+function saveKeyHandler(setting: string) {
+  return async (c: any) => {
+    const body = await c.req.json().catch(() => ({}));
+    const apiKey = String(body.apiKey || "").trim();
+    if (apiKey.length < 10 || apiKey.length > 200 || !/^[A-Za-z0-9._-]+$/.test(apiKey)) {
+      return c.json({ error: "API key ঠিকমতো বসাও — মাঝখানে ফাঁকা জায়গা (space) থাকা যাবে না। পুরা key-টা আবার copy করে বসাও।" }, 400);
+    }
+    await c.env.DB.prepare(
+      `INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
+       ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+    ).bind(setting, apiKey, Date.now()).run();
+    return c.json({ ok: true, ...(await settingsStatus(c.env)) });
+  };
+}
+
+function clearKeyHandler(setting: string) {
+  return async (c: any) => {
+    await c.env.DB.prepare("DELETE FROM settings WHERE key = ?").bind(setting).run();
+    return c.json({ ok: true, ...(await settingsStatus(c.env)) });
+  };
+}
+
+app.put("/api/admin/settings/otcharts-key", requireAdmin, saveKeyHandler(OTCHARTS_KEY_SETTING));
+app.delete("/api/admin/settings/otcharts-key", requireAdmin, clearKeyHandler(OTCHARTS_KEY_SETTING));
+app.put("/api/admin/settings/twelvedata-key", requireAdmin, saveKeyHandler(TWELVEDATA_KEY_SETTING));
+app.delete("/api/admin/settings/twelvedata-key", requireAdmin, clearKeyHandler(TWELVEDATA_KEY_SETTING));
+
+app.post("/api/admin/settings/otcharts-key/test", requireAdmin, async (c) => {
+  const key = await resolveOtchartsKey(c.env);
+  if (!key) return c.json({ ok: false, message: "⚠ আগে OTCharts API key সেভ করো, তারপর test করো।" });
+  return c.json(await testOtchartsKey(key));
 });
 
-app.delete("/api/admin/settings/otcharts-key", requireAdmin, async (c) => {
-  await c.env.DB.prepare("DELETE FROM settings WHERE key = ?").bind(OTCHARTS_KEY_SETTING).run();
-  return c.json({ ok: true, ...(await otchartsKeyStatus(c.env)) });
+app.post("/api/admin/settings/twelvedata-key/test", requireAdmin, async (c) => {
+  const key = await resolveTwelveDataKey(c.env);
+  if (!key) return c.json({ ok: false, message: "⚠ আগে Twelve Data API key সেভ করো, তারপর test করো।" });
+  return c.json(await testTwelveDataKey(key));
 });
 
 app.get("/api/admin/stats", requireAdmin, async (c) => {

@@ -79,6 +79,7 @@ export default function App() {
   const [newUser, setNewUser] = useState({ username: '', password: '', role: 'user' });
   const [settings, setSettings] = useState(null);
   const [keyInput, setKeyInput] = useState('');
+  const [tdKeyInput, setTdKeyInput] = useState('');
 
   const load = async () => {
     const [s, u, sig, set] = await Promise.all([api('/api/admin/stats'), api('/api/admin/users'), api('/api/admin/signals'), api('/api/admin/settings')]);
@@ -112,8 +113,22 @@ export default function App() {
     if (ok) setKeyInput('');
   };
   const clearKey = async () => {
-    if (!window.confirm('OTCharts API key মুছে ফেলবা? মুছলে live data বন্ধ হয়ে যাবে।')) return;
+    if (!window.confirm('OTCharts API key মুছে ফেলবা? মুছলে OTC live data বন্ধ হয়ে যাবে।')) return;
     await act(() => api('/api/admin/settings/otcharts-key', { method: 'DELETE' }), 'OTCharts API key মুছে ফেলা হয়েছে');
+  };
+  const saveTdKey = async (e) => {
+    e.preventDefault();
+    const ok = await act(() => api('/api/admin/settings/twelvedata-key', { method: 'PUT', body: JSON.stringify({ apiKey: tdKeyInput.trim() }) }), 'Twelve Data API key সেভ হয়েছে ✅');
+    if (ok) setTdKeyInput('');
+  };
+  const testKey = async (path) => {
+    setMsg('Connection test চলতেছে…');
+    try { const r = await api(path, { method: 'POST' }); setMsg(r.message || 'Test শেষ'); }
+    catch (e) { setMsg(e.message); }
+  };
+  const clearTdKey = async () => {
+    if (!window.confirm('Twelve Data API key মুছে ফেলবা? মুছলে Forex / Real Market data বন্ধ হয়ে যাবে।')) return;
+    await act(() => api('/api/admin/settings/twelvedata-key', { method: 'DELETE' }), 'Twelve Data API key মুছে ফেলা হয়েছে');
   };
 
   return (
@@ -187,10 +202,13 @@ export default function App() {
                   ? <>✅ Key সেট করা আছে{settings.otchartsKeyLast4 ? <> (শেষ ৪ অক্ষর: <b className="text-white">…{settings.otchartsKeyLast4}</b>)</> : null}। নতুন key বসালে পুরানটা বদলে যাবে।</>
                   : <>⚠ এখনো কোনো key সেট করা নেই — live signal আসবে না। OTCharts থেকে copy করা key-টা নিচে বসাইয়া সেভ করো।</>}
               </p>
-              <form className="grid gap-3 sm:grid-cols-[1fr_auto_auto]" onSubmit={saveKey}>
+              <form className="grid gap-3 sm:grid-cols-[1fr_auto_auto_auto]" onSubmit={saveKey}>
                 <input className={inputCls} type="password" autoComplete="off" placeholder="OTCharts API key এখানে বসাও"
                   value={keyInput} onChange={(e) => setKeyInput(e.target.value)} required />
                 <button className={btnCls}>সেভ করুন</button>
+                {settings?.otchartsKeySet && (
+                  <button type="button" className={ghostCls + ' px-4 py-2.5 text-sm'} onClick={() => testKey('/api/admin/settings/otcharts-key/test')}>Connection test</button>
+                )}
                 {settings?.otchartsKeySet && settings?.source === 'dashboard' && (
                   <button type="button" className={dangerCls + ' px-4 py-2.5 text-sm'} onClick={clearKey}>Key মুছুন</button>
                 )}
@@ -198,6 +216,33 @@ export default function App() {
               <p className="mt-3 text-xs leading-relaxed text-fox-muted">
                 🔒 Key-টা শুধু server-এ সেভ থাকে, সেভ করার পর আর কখনো পুরা key দেখানো হয় না (শুধু শেষ ৪ অক্ষর)।
                 Key কারো সাথে share করো না, chat-এও পাঠাইও না।
+              </p>
+            </Card>
+
+            <Card title="Twelve Data API Key (Forex / Real Market)">
+              <p className="mb-3 text-sm text-fox-muted">
+                {settings?.twelvedataKeySet
+                  ? <>✅ Key সেট করা আছে{settings.twelvedataKeyLast4 ? <> (শেষ ৪ অক্ষর: <b className="text-white">…{settings.twelvedataKeyLast4}</b>)</> : null}। নতুন key বসালে পুরানটা বদলে যাবে।</>
+                  : <>⚠ এখনো কোনো key সেট করা নেই — Forex / Real Market signal আসবে না। Twelve Data থেকে copy করা key-টা নিচে বসাইয়া সেভ করো।</>}
+              </p>
+              <form className="grid gap-3 sm:grid-cols-[1fr_auto_auto_auto]" onSubmit={saveTdKey}>
+                <input className={inputCls} type="password" autoComplete="off" placeholder="Twelve Data API key এখানে বসাও"
+                  value={tdKeyInput} onChange={(e) => setTdKeyInput(e.target.value)} required />
+                <button className={btnCls}>সেভ করুন</button>
+                {settings?.twelvedataKeySet && (
+                  <button type="button" className={ghostCls + ' px-4 py-2.5 text-sm'} onClick={() => testKey('/api/admin/settings/twelvedata-key/test')}>Connection test</button>
+                )}
+                {settings?.twelvedataKeySet && settings?.twelvedataSource === 'dashboard' && (
+                  <button type="button" className={dangerCls + ' px-4 py-2.5 text-sm'} onClick={clearTdKey}>Key মুছুন</button>
+                )}
+              </form>
+              <p className="mt-3 text-xs leading-relaxed text-fox-muted">
+                🔒 Key-টা শুধু server-এ সেভ থাকে, সেভ করার পর আর কখনো পুরা key দেখানো হয় না (শুধু শেষ ৪ অক্ষর)।
+                Key কারো সাথে share করো না, chat-এও পাঠাইও না।
+              </p>
+              <p className="mt-2 text-xs leading-relaxed text-amber-400">
+                ⚠ Twelve Data free plan শুধু নিজের personal testing-এর জন্য — অন্য user-দের দেখানো/ব্যবসার কাজে ব্যবহার করা যাবে না।
+                Limit-ও কম (প্রায় মিনিটে ৮টা, দিনে ৮০০টা request), বেশি ব্যবহারে signal আটকে যেতে পারে।
               </p>
             </Card>
 
@@ -250,7 +295,7 @@ export default function App() {
             </Card>
           </>
         )}
-        <p className="mt-6 text-center text-[11px] leading-relaxed text-fox-muted">Foxza AI Admin · সিগন্যাল লাভের গ্যারান্টি নয়; ডেমো অ্যাকাউন্টে যাচাই করুন।</p>
+        <p className="mt-6 text-center text-[11px] leading-relaxed text-fox-muted">Foxza AI Admin · সিগন্যাল লাভের গ্যারান্টি নয়; ট্রেডিংয়ে ঝুঁকি আছে।</p>
       </div>
     </div>
   );

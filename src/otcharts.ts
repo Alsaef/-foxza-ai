@@ -106,3 +106,30 @@ export async function fetchCloses(
     source: venue === "otc" ? "OTCharts — Pocket Option OTC live feed" : "OTCharts — real forex feed",
   };
 }
+
+// Lightweight connection test for the admin dashboard: one small candles
+// request. Returns a Bengali result message; never reveals the key.
+export async function testOtchartsKey(apiKey: string): Promise<{ ok: boolean; message: string }> {
+  const url = new URL("https://otcharts.com/v1/candles");
+  url.searchParams.set("venue", "otc");
+  url.searchParams.set("symbol", "EURUSD_otc");
+  url.searchParams.set("tf", "60");
+  url.searchParams.set("limit", "1");
+  let res: Response;
+  try {
+    res = await fetch(url.toString(), {
+      headers: { Authorization: `Bearer ${apiKey}`, "User-Agent": BROWSER_USER_AGENT },
+    });
+  } catch {
+    return { ok: false, message: "❌ OTCharts-এ connect করা যাচ্ছে না। Internet/server সমস্যা হতে পারে, আবার চেষ্টা করো।" };
+  }
+  if (res.ok) return { ok: true, message: "✅ OTCharts connection ঠিক আছে — live data আসতেছে।" };
+  const summary = await upstreamSummary(res);
+  const base =
+    res.status === 402 ? "⚠ Key ঠিক আছে, কিন্তু OTCharts free tier এখন বন্ধ — live data পেতে Lite plan লাগবে, নাহলে free চালু হওয়া পর্যন্ত অপেক্ষা।"
+    : res.status === 401 ? "❌ OTCharts API key ঠিক নেই বা মেয়াদ শেষ। নতুন key বসাও।"
+    : res.status === 403 ? "❌ এই key-র plan-এ Pocket Option OTC book খোলা নেই।"
+    : res.status === 429 ? "⚠ OTCharts request limit শেষ — পরে আবার test করো।"
+    : "❌ OTCharts connection test fail হয়েছে, আবার চেষ্টা করো।";
+  return { ok: false, message: summary ? `${base} (OTCharts: ${summary})` : base };
+}

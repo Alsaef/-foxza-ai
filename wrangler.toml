@@ -6,16 +6,19 @@ compatibility_flags = ["nodejs_compat"]
 [assets]
 directory = "./public"
 binding = "ASSETS"
+html_handling = "none"
+not_found_handling = "none"
+run_worker_first = true
 
 [[d1_databases]]
 binding = "DB"
 database_name = "foxza-db"
-database_id = "REPLACE_WITH_D1_DATABASE_ID"
+database_id = "e9ee5fd2-8703-4a87-9d81-39c06266855b"
 
 [vars]
 # Cloudflare Turnstile human check (free). Site key is public — paste yours here.
 # Leave empty to keep the human check off (login works as before).
-TURNSTILE_SITE_KEY = ""
+TURNSTILE_SITE_KEY = "0x4AAAAAAG6IYs3f8XxC-mJm"
 
 # Secrets (set with `npx wrangler secret put <NAME>`, never commit):
 #   OTCHARTS_API_KEY

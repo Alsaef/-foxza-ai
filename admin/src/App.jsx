@@ -77,10 +77,12 @@ export default function App() {
   const [turnstileToken, setTurnstileToken] = useState(null); // null = not required, '' = required, string = solved
   const [turnstileReset, setTurnstileReset] = useState(0);
   const [newUser, setNewUser] = useState({ username: '', password: '', role: 'user' });
+  const [settings, setSettings] = useState(null);
+  const [keyInput, setKeyInput] = useState('');
 
   const load = async () => {
-    const [s, u, sig] = await Promise.all([api('/api/admin/stats'), api('/api/admin/users'), api('/api/admin/signals')]);
-    setStats(s); setUsers(u.users); setSignals(sig.signals); setState('ready');
+    const [s, u, sig, set] = await Promise.all([api('/api/admin/stats'), api('/api/admin/users'), api('/api/admin/signals'), api('/api/admin/settings')]);
+    setStats(s); setUsers(u.users); setSignals(sig.signals); setSettings(set); setState('ready');
   };
   const check = async () => {
     try {
@@ -103,7 +105,16 @@ export default function App() {
     } catch (err) { setMsg(err.message); setTurnstileReset((n) => n + 1); }
   };
   const logout = async () => { await api('/api/logout', { method: 'POST' }).catch(() => {}); location.href = '/'; };
-  const act = async (fn, okMsg) => { setMsg(''); try { await fn(); setMsg(okMsg); await load(); } catch (e) { setMsg(e.message); } };
+  const act = async (fn, okMsg) => { setMsg(''); try { await fn(); setMsg(okMsg); await load(); return true; } catch (e) { setMsg(e.message); return false; } };
+  const saveKey = async (e) => {
+    e.preventDefault();
+    const ok = await act(() => api('/api/admin/settings/otcharts-key', { method: 'PUT', body: JSON.stringify({ apiKey: keyInput.trim() }) }), 'OTCharts API key সেভ হয়েছে ✅');
+    if (ok) setKeyInput('');
+  };
+  const clearKey = async () => {
+    if (!window.confirm('OTCharts API key মুছে ফেলবা? মুছলে live data বন্ধ হয়ে যাবে।')) return;
+    await act(() => api('/api/admin/settings/otcharts-key', { method: 'DELETE' }), 'OTCharts API key মুছে ফেলা হয়েছে');
+  };
 
   return (
     <div className="relative mx-auto min-h-screen max-w-[1100px] px-4 pb-10 pt-5 font-sans">
@@ -170,6 +181,26 @@ export default function App() {
                 {!(stats.byDirection||[]).length && <p className="text-sm text-fox-muted">ডাটা নেই</p>}
               </Card>
             </div>
+            <Card title="OTCharts API Key (Live Data)">
+              <p className="mb-3 text-sm text-fox-muted">
+                {settings?.otchartsKeySet
+                  ? <>✅ Key সেট করা আছে{settings.otchartsKeyLast4 ? <> (শেষ ৪ অক্ষর: <b className="text-white">…{settings.otchartsKeyLast4}</b>)</> : null}। নতুন key বসালে পুরানটা বদলে যাবে।</>
+                  : <>⚠ এখনো কোনো key সেট করা নেই — live signal আসবে না। OTCharts থেকে copy করা key-টা নিচে বসাইয়া সেভ করো।</>}
+              </p>
+              <form className="grid gap-3 sm:grid-cols-[1fr_auto_auto]" onSubmit={saveKey}>
+                <input className={inputCls} type="password" autoComplete="off" placeholder="OTCharts API key এখানে বসাও"
+                  value={keyInput} onChange={(e) => setKeyInput(e.target.value)} required />
+                <button className={btnCls}>সেভ করুন</button>
+                {settings?.otchartsKeySet && settings?.source === 'dashboard' && (
+                  <button type="button" className={dangerCls + ' px-4 py-2.5 text-sm'} onClick={clearKey}>Key মুছুন</button>
+                )}
+              </form>
+              <p className="mt-3 text-xs leading-relaxed text-fox-muted">
+                🔒 Key-টা শুধু server-এ সেভ থাকে, সেভ করার পর আর কখনো পুরা key দেখানো হয় না (শুধু শেষ ৪ অক্ষর)।
+                Key কারো সাথে share করো না, chat-এও পাঠাইও না।
+              </p>
+            </Card>
+
             <Card title="নতুন ইউজার তৈরি করুন">
               <form className="grid gap-3 sm:grid-cols-4" onSubmit={(e) => { e.preventDefault();
                 act(() => api('/api/admin/users', { method: 'POST', body: JSON.stringify(newUser) }), 'ইউজার তৈরি হয়েছে ✅')

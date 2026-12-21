@@ -52,11 +52,17 @@ API returns a clear Bengali error instead of a simulated signal.
 2. Account page → API keys → create a key (shown once, starts with `otc_live_`).
 3. Choose the **Pocket Option OTC** book for the free tier
    (free = 1 book, 5 instruments, 200 requests in the first month, no live stream).
-4. Store the key as a secret — **never send it in chat, never commit it**:
+4. Save the key — **never send it in chat, never commit it**. Easiest way:
+   log in to the admin dashboard (`/admin/`) and paste the key into the
+   **OTCharts API Key** card, then press save. It is stored server-side in D1
+   (`settings` table), only ever used by the backend, and never shown again
+   (the dashboard only displays the last 4 characters). Terminal alternative:
 
 ```bash
 npx wrangler secret put OTCHARTS_API_KEY
 ```
+
+The dashboard-saved key takes priority; the env secret is the fallback.
 
 Free tier is for integration testing only. Production needs a paid plan
 (Lite $15/month at time of writing; payment is crypto, no refunds — test free first).

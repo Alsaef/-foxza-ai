@@ -44,11 +44,34 @@ async function requireAuth(c: any, next: any) {
   await next();
 }
 
-app.get("/api/health", (c) =>
+// ---------- Admin settings (DB-stored, e.g. OTCharts API key) ----------
+// The owner can paste the OTCharts key in the admin dashboard instead of using
+// terminal/secret commands. The stored key is only ever used server-side and
+// is never returned by any API (masked status only: set/not-set + last 4).
+const OTCHARTS_KEY_SETTING = "otcharts_api_key";
+
+async function getSetting(env: Env, key: string): Promise<{ value: string; updated_at: number } | null> {
+  try {
+    const row = await env.DB.prepare("SELECT value, updated_at FROM settings WHERE key = ?")
+      .bind(key).first<any>();
+    if (!row || !String(row.value || "").trim()) return null;
+    return { value: String(row.value).trim(), updated_at: Number(row.updated_at) || 0 };
+  } catch {
+    return null; // settings table not migrated yet — fall back to env secret
+  }
+}
+
+// DB-stored key first, OTCHARTS_API_KEY env secret as fallback.
+async function resolveOtchartsKey(env: Env): Promise<string | undefined> {
+  const stored = await getSetting(env, OTCHARTS_KEY_SETTING);
+  return stored?.value || env.OTCHARTS_API_KEY?.trim() || undefined;
+}
+
+app.get("/api/health", async (c) =>
   c.json({
     ok: true,
     service: "foxza-ai",
-    liveDataConfigured: Boolean(c.env.OTCHARTS_API_KEY),
+    liveDataConfigured: Boolean(await resolveOtchartsKey(c.env)),
     mockMode: c.env.MOCK_DATA === "1",
     turnstileEnabled: turnstileEnabled(c.env),
     time: new Date().toISOString(),
@@ -247,7 +270,7 @@ app.post("/api/signal", requireAuth, async (c) => {
       return c.json({ error: "এই pair এই market-এ পাওয়া যায় না।", code: "PAIR_NOT_IN_MARKET" }, 404);
     }
     try {
-      const result = await fetchCloses(c.env.OTCHARTS_API_KEY, venue, symbol, tfSeconds);
+      const result = await fetchCloses(await resolveOtchartsKey(c.env), venue, symbol, tfSeconds);
       if (result.open === false) {
         return c.json({ error: "এই pair এখন broker-এ বন্ধ আছে। অন্য pair চেষ্টা করো।", code: "PAIR_CLOSED" }, 423);
       }
@@ -322,6 +345,44 @@ async function requireAdmin(c: any, next: any) {
   c.set("userId", user.id); c.set("username", user.username); c.set("role", user.role);
   await next();
 }
+
+// Masked status only — the full key is never sent back to the browser.
+async function otchartsKeyStatus(env: Env) {
+  const stored = await getSetting(env, OTCHARTS_KEY_SETTING);
+  if (stored) {
+    return {
+      otchartsKeySet: true,
+      otchartsKeyLast4: stored.value.slice(-4),
+      source: "dashboard" as const,
+      updatedAt: stored.updated_at || null,
+    };
+  }
+  const envKey = env.OTCHARTS_API_KEY?.trim();
+  if (envKey) {
+    return { otchartsKeySet: true, otchartsKeyLast4: envKey.slice(-4), source: "env" as const, updatedAt: null };
+  }
+  return { otchartsKeySet: false, otchartsKeyLast4: null, source: null, updatedAt: null };
+}
+
+app.get("/api/admin/settings", requireAdmin, async (c) => c.json(await otchartsKeyStatus(c.env)));
+
+app.put("/api/admin/settings/otcharts-key", requireAdmin, async (c) => {
+  const body = await c.req.json().catch(() => ({}));
+  const apiKey = String(body.apiKey || "").trim();
+  if (apiKey.length < 10 || apiKey.length > 200 || !/^[A-Za-z0-9._-]+$/.test(apiKey)) {
+    return c.json({ error: "API key ঠিকমতো বসাও — মাঝখানে ফাঁকা জায়গা (space) থাকা যাবে না। পুরা key-টা আবার copy করে বসাও।" }, 400);
+  }
+  await c.env.DB.prepare(
+    `INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
+     ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+  ).bind(OTCHARTS_KEY_SETTING, apiKey, Date.now()).run();
+  return c.json({ ok: true, ...(await otchartsKeyStatus(c.env)) });
+});
+
+app.delete("/api/admin/settings/otcharts-key", requireAdmin, async (c) => {
+  await c.env.DB.prepare("DELETE FROM settings WHERE key = ?").bind(OTCHARTS_KEY_SETTING).run();
+  return c.json({ ok: true, ...(await otchartsKeyStatus(c.env)) });
+});
 
 app.get("/api/admin/stats", requireAdmin, async (c) => {
   const startOfDayBD = (() => {
@@ -418,7 +479,13 @@ app.get("/api/admin/signals", requireAdmin, async (c) => {
   return c.json({ signals: rows.results });
 });
 
-// Everything else: static frontend assets.
-app.all("*", (c) => c.env.ASSETS.fetch(c.req.raw));
+// Everything else: static frontend assets. Map directory roots to their
+// index.html explicitly so / and /admin/ never depend on html_handling.
+app.all("*", (c) => {
+  const url = new URL(c.req.url);
+  if (url.pathname === "/") url.pathname = "/index.html";
+  else if (url.pathname === "/admin" || url.pathname === "/admin/") url.pathname = "/admin/index.html";
+  return c.env.ASSETS.fetch(new Request(url, c.req.raw));
+});
 
 export default app;

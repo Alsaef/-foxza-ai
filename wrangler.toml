@@ -1,0 +1,24 @@
+name = "foxza-ai"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+compatibility_flags = ["nodejs_compat"]
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "foxza-db"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
+
+[vars]
+# Cloudflare Turnstile human check (free). Site key is public — paste yours here.
+# Leave empty to keep the human check off (login works as before).
+TURNSTILE_SITE_KEY = ""
+
+# Secrets (set with `npx wrangler secret put <NAME>`, never commit):
+#   OTCHARTS_API_KEY
+#   TURNSTILE_SECRET_KEY   # Turnstile secret key; human check needs BOTH keys
+# Other vars:
+#   MOCK_DATA = "1"   # dev-only mock mode, clearly labelled TEST. Never in production.

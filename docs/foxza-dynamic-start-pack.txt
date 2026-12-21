@@ -1,0 +1,139 @@
+FOXZA AI — DYNAMIC BUILD START PACK
+Prepared: 21 December 2026 (Asia/Dhaka)
+Status: Ready to start when Al Saef Ratul says: "Foxza dynamic kaj start koro"
+
+============================================================
+1) FINAL DECISION (API কোথা থেকে আসবে)
+============================================================
+
+Pocket Option-এর কোনো official API নেই। তাই broker password / SSID
+ব্যবহার করা unofficial library ব্যবহার করা হবে না — break হওয়া আর
+account-risk দুইটাই আছে।
+
+Recommended data source: OTCharts API (third-party, read-only)
+- Pocket Option OTC book: venue = otc, symbol format: EURUSD_otc
+- Real forex book: venue = forex
+- Endpoints: /v1/symbols, /v1/candles, /v1/indicators/rsi, /v1/stream
+- এটা শুধু price/candle পড়ে। Trade place করে না, broker login লাগে না।
+- API key backend-এর secret-এ থাকবে, browser/frontend-এ কখনো না।
+
+Current OTCharts API pricing checked 21 Dec 2026:
+- Free: $0, 1 book, 5 instruments, first month-এ মোট 200 requests,
+  live streaming নেই, payout % নেই।
+  => শুধু integration test করার জন্য যথেষ্ট, production-এর জন্য না।
+- Lite: $15/month, 1 book-এর সব instrument, 7,000 requests/day,
+  1 live stream-এ Pocket Option OTC-র 5 pairs, RSI indicator।
+- Build: $49/month, 1 book, 25,000 requests/day,
+  1 live stream-এ 10 pairs, history paging।
+- Extra book (যেমন OTC + real forex দুইটাই): +$30/month per book।
+- সব 98 indicators Lite/Build-এ +$20/month; আমাদের নিজের EMA/RSI
+  calculation backend-এ করলে এই add-on প্রথমে লাগবে না।
+- Payment crypto-তে, card নেই, refund নেই — তাই free test pass না
+  করা পর্যন্ত paid plan কেনা হবে না।
+
+Twelve Data real-market-এর alternative হতে পারে, কিন্তু free Basic
+plan personal/internal testing-এর জন্য; user-facing/commercial use-এ
+business plan লাগে। তাই প্রথম version-এ OTCharts-এর OTC + forex book
+একই key-তে রাখা simpler।
+
+Sources checked:
+- https://otcharts.com/api
+- https://otcharts.com/pricing
+- https://otcharts.com/pocket-option-api
+
+============================================================
+2) ARCHITECTURE (Cloudflare-এই পুরোটা)
+============================================================
+
+Frontend:
+- Same Foxza_AI_Bot.html design/codebase reuse করা হবে, design বদলানো
+  হবে না। শুধু password check আর signal logic frontend থেকে সরবে।
+- Cloudflare Pages / Workers static assets-এ host।
+
+Backend:
+- Cloudflare Workers + Hono (Express-style, কিন্তু Workers-compatible)
+- API routes:
+  POST /api/login
+  POST /api/logout
+  GET  /api/me
+  GET  /api/pairs?market=otc|real
+  POST /api/signal
+  GET  /api/signals/history
+  GET  /api/health
+- Secrets: OTCHARTS_API_KEY, session secret — Wrangler secret / dashboard
+  secret হিসেবে, code বা chat-এ না।
+
+Database:
+- Cloudflare D1: users (বা single access account), sessions,
+  signals history, signal outcome (win/loss/pending), settings।
+- Password plain text না — salted hash। Session HttpOnly cookie।
+
+Signal engine (backend-এ):
+- Candle data থেকে EMA + RSI + trend/momentum score।
+- Weak/conflicting হলে forced UP/DOWN না দিয়ে "NO TRADE / WAIT"।
+- Entry time = next candle boundary, expiry ঠিকভাবে হিসাব করা।
+- Result card-এ timeframe ঠিকভাবে দেখানো (blank bug fix)।
+- Pair search-এ alias: BTC -> Bitcoin, GOLD -> XAU/USD ইত্যাদি;
+  কিছু না পাইলে "পাওয়া যায় নাই" message।
+- Data না পাইলে simulated data দিয়ে signal না — clear error:
+  "Live data পাওয়া যাচ্ছে না, আবার চেষ্টা করো।"
+- Closed pair হলে signal block করে closed message।
+- প্রতিটা signal history-তে save, expiry-র পর outcome check করে
+  win/loss stats।
+
+Cloudflare free tier MVP-র জন্য যথেষ্ট (100,000 Worker requests/day)।
+User বাড়লে Workers Paid $5/month থেকে শুরু।
+
+============================================================
+3) BUILD ORDER (যে order-এ কাজ হবে)
+============================================================
+
+Phase 1 — Foundation (API key ছাড়াই শুরু করা যায়)
+1. Project structure: frontend (same HTML) + Hono Worker + D1 schema
+2. Server-side login/session, frontend password সরানো
+3. Pair list backend থেকে, search alias + no-results fix
+4. Signal API structure + history save + result timing/timeframe fix
+5. Mock data mode শুধু development-এর জন্য, UI-তে পরিষ্কার "TEST" label
+
+Phase 2 — Live data test (free OTCharts key দিয়ে)
+6. OTCharts free account -> Pocket Option OTC book -> API key secret-এ
+7. 5 free instruments দিয়ে /v1/candles test (200 requests বাঁচিয়ে:
+   polling না, cache ব্যবহার করে)
+8. আসল candle দিয়ে EMA/RSI signal + No Trade logic verify
+9. Demo account-এ manually মিলিয়ে দেখা, history/outcome tracking
+
+Phase 3 — Production decision (test pass হলে)
+10. Lite ($15) নাকি Build ($49) — কয়টা pair live লাগবে তার উপর
+11. Real market লাগলে extra forex book (+$30) যোগ করা
+12. Custom domain, rate limit, admin page, user management
+13. Live deploy + full test report
+
+============================================================
+4) START করার সময় তোমার যা লাগবে
+============================================================
+
+- Cloudflare account (আছেই) — deploy-এর সময় login/permission
+- OTCharts free account নিজের email দিয়ে খুলে key তৈরি করা
+  (key chat-এ পাঠাবে না; secret-এ বসানোর ধাপ আমি দেখিয়ে দেব)
+- সিদ্ধান্ত: single password access থাকবে, নাকি প্রত্যেক user-এর
+  আলাদা account/login হবে
+- Priority top 5 pair (free test-এর 5 instruments-এর জন্য)
+
+============================================================
+5) সতর্কতা (honest note)
+============================================================
+
+- OTCharts third-party; Pocket Option-এর official partner না।
+  Feed বন্ধ/বদল হলে adapter বদলাতে হতে পারে — তাই data layer আলাদা
+  করে বানানো হবে যাতে source বদলানো সহজ হয়।
+- Signal মানেই profit guarantee না। Payout কম হলে break-even
+  accuracy অনেক বেশি লাগে; history/stats দেখে তবেই live use।
+- Paid plan crypto payment, refund নেই — আগে free test, পরে সিদ্ধান্ত।
+
+============================================================
+NEXT STEP
+============================================================
+
+তুমি শুধু বলো: "Foxza dynamic kaj start koro"
+তাহলেই Phase 1 থেকে কাজ শুরু। File আবার পাঠাতে হবে না,
+কিছু আবার বুঝাতেও হবে না।

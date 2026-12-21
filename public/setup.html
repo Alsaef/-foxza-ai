@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Foxza AI — প্রথম সেটআপ</title>
+<style>
+:root{--bg:#000;--panel:#0a0f0c;--panel2:#0f1812;--green:#00f26b;--white:#fff;--muted:#7f9a88;--red:#ff3d57;--line:rgba(0,242,107,.22)}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--white);font-family:system-ui,-apple-system,"Segoe UI","Noto Sans Bengali",sans-serif;min-height:100vh}
+#glow{position:fixed;top:-120px;left:50%;transform:translateX(-50%);width:520px;height:320px;background:radial-gradient(closest-side,rgba(0,242,107,.28),transparent);pointer-events:none}
+.app{position:relative;max-width:480px;margin:0 auto;padding:28px 16px 40px}
+header{text-align:center;padding:10px 0 6px}
+.brand{font-weight:900;letter-spacing:3px;font-size:30px}
+.brand span{color:var(--green);text-shadow:0 0 16px rgba(0,242,107,.7)}
+.tag{color:var(--muted);font-size:12px;letter-spacing:2px;margin-top:4px}
+.card{background:linear-gradient(160deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:18px;padding:18px;margin-top:16px;box-shadow:0 0 28px rgba(0,242,107,.06)}
+h2{font-size:15px;letter-spacing:1px;color:var(--green);margin-bottom:12px}
+p{color:var(--muted);font-size:13px;line-height:1.7;margin-bottom:12px}
+label{display:block;font-size:13px;color:var(--muted);margin:12px 0 6px}
+input{width:100%;padding:14px;border-radius:12px;border:1px solid var(--line);background:#050806;color:#fff;font-size:16px;outline:none}
+input:focus{border-color:var(--green);box-shadow:0 0 14px rgba(0,242,107,.35)}
+.btn{width:100%;border:none;cursor:pointer;padding:15px;border-radius:12px;font-weight:800;font-size:16px;color:#001a0b;background:linear-gradient(90deg,var(--green),#6dffa8);box-shadow:0 0 22px rgba(0,242,107,.45);margin-top:16px}
+.btn:disabled{opacity:.5;cursor:default}
+.err{color:var(--red);font-size:13px;text-align:center;margin-top:12px;min-height:16px;line-height:1.6}
+.ok{color:var(--green);font-size:14px;text-align:center;margin-top:12px;line-height:1.7}
+a{color:var(--green)}
+.hidden{display:none}
+</style>
+</head>
+<body>
+<div id="glow"></div>
+<div class="app">
+  <header>
+    <div class="brand">FOXZA <span>AI</span></div>
+    <div class="tag">প্রথম সেটআপ</div>
+  </header>
+
+  <section class="card" id="setupCard">
+    <h2>অ্যাডমিন অ্যাকাউন্ট তৈরি করুন</h2>
+    <p>এটা শুধু <b style="color:#fff">একবারই</b> করা যাবে — প্রথম অ্যাডমিন তৈরি হওয়ার পর এই সেটআপ পেজ স্থায়ীভাবে বন্ধ হয়ে যাবে। টার্মিনাল লাগবে না, এখানেই username আর পাসওয়ার্ড দিয়ে অ্যাডমিন বানিয়ে ফেলুন। পাসওয়ার্ডটা মনে রাখুন, কারো সাথে শেয়ার করবেন না।</p>
+    <label for="un">ইউজারনেম</label>
+    <input id="un" type="text" value="admin" autocomplete="username">
+    <label for="pw">পাসওয়ার্ড (কমপক্ষে ৬ অক্ষর)</label>
+    <input id="pw" type="password" autocomplete="new-password" placeholder="••••••••">
+    <label for="pw2">পাসওয়ার্ড আবার দিন</label>
+    <input id="pw2" type="password" autocomplete="new-password" placeholder="••••••••">
+    <div id="turnstile" style="display:flex;justify-content:center;margin-top:14px"></div>
+    <button class="btn" id="go" onclick="setup()">অ্যাডমিন তৈরি করুন</button>
+    <div class="err" id="err"></div>
+    <div class="ok" id="ok"></div>
+  </section>
+
+  <section class="card hidden" id="doneCard">
+    <h2>সেটআপ আগেই সম্পন্ন হয়েছে</h2>
+    <p>অ্যাডমিন অ্যাকাউন্ট আগেই তৈরি করা আছে, তাই এই পেজ আর কাজ করবে না। এখন লগইন করুন।</p>
+    <p><a href="/">→ লগইন পেজে যান</a> &nbsp;·&nbsp; <a href="/admin/">অ্যাডমিন ড্যাশবোর্ড</a></p>
+  </section>
+</div>
+
+<script>
+// Cloudflare Turnstile human check (only renders when keys are configured on the server).
+let turnstileToken="", turnstileWidgetId=null, turnstileOn=false;
+async function initTurnstile(){
+  try{
+    const cfg=await fetch("/api/config").then(r=>r.json());
+    if(!cfg.turnstileEnabled || !cfg.turnstileSiteKey) return;
+    turnstileOn=true;
+    await new Promise((resolve,reject)=>{
+      const s=document.createElement("script");
+      s.src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+      s.async=true; s.onload=resolve; s.onerror=reject;
+      document.head.appendChild(s);
+    });
+    turnstileWidgetId=window.turnstile.render("#turnstile",{
+      sitekey:cfg.turnstileSiteKey, theme:"dark",
+      callback:t=>{turnstileToken=t;},
+      "expired-callback":()=>{turnstileToken="";},
+      "error-callback":()=>{turnstileToken="";}
+    });
+  }catch(e){ /* widget unavailable: server still enforces verification */ }
+}
+function resetTurnstile(){
+  turnstileToken="";
+  if(window.turnstile && turnstileWidgetId!==null) window.turnstile.reset(turnstileWidgetId);
+}
+initTurnstile();
+
+async function checkStatus(){
+  try{
+    const res = await fetch("/api/setup/status");
+    const data = await res.json();
+    if(!data.needsSetup){
+      document.getElementById("setupCard").classList.add("hidden");
+      document.getElementById("doneCard").classList.remove("hidden");
+    }
+  }catch(e){}
+}
+async function setup(){
+  const err=document.getElementById("err"), ok=document.getElementById("ok"), btn=document.getElementById("go");
+  err.textContent=""; ok.textContent="";
+  const username=(document.getElementById("un").value||"admin").trim();
+  const password=document.getElementById("pw").value;
+  const password2=document.getElementById("pw2").value;
+  if(password.length<6){ err.textContent="পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের দিন।"; return; }
+  if(password!==password2){ err.textContent="দুইবার দেওয়া পাসওয়ার্ড মিলছে না। আবার দিন।"; return; }
+  if(turnstileOn && !turnstileToken){
+    err.textContent="মানুষ যাচাই (human check) সম্পন্ন হয়নি। নিচের চেকবক্সটা টিক দিয়ে আবার চেষ্টা করো।";
+    return;
+  }
+  btn.disabled=true;
+  try{
+    const res=await fetch("/api/setup",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({username,password,turnstileToken})});
+    const data=await res.json().catch(()=>({}));
+    if(!res.ok) throw new Error(data.error||"সার্ভারে সমস্যা হয়েছে, আবার চেষ্টা করুন।");
+    ok.innerHTML="✅ অ্যাডমিন অ্যাকাউন্ট তৈরি হয়েছে!<br>এখন <a href=\"/\">লগইন পেজে</a> গিয়ে এই username আর পাসওয়ার্ড দিয়ে প্রবেশ করুন।<br>অ্যাডমিন ড্যাশবোর্ড: <a href=\"/admin/\">/admin/</a>";
+    document.getElementById("pw").value=""; document.getElementById("pw2").value="";
+  }catch(e){ err.textContent=e.message; btn.disabled=false; resetTurnstile(); }
+}
+document.getElementById("pw2").addEventListener("keydown",e=>{if(e.key==="Enter")setup()});
+checkStatus();
+</script>
+</body>
+</html>

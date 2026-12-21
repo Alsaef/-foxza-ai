@@ -1,0 +1,21 @@
+{
+  "dependencies": {
+    "hono": "^4.13.27"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20260702.1",
+    "typescript": "^5.9.3",
+    "wrangler": "^3.90.0"
+  },
+  "name": "foxza-ai-dynamic",
+  "private": true,
+  "scripts": {
+    "deploy": "wrangler deploy",
+    "dev": "wrangler dev",
+    "test": "node --test test/signal.test.mjs",
+    "typecheck": "tsc --noEmit",
+    "build:admin": "npm --prefix admin install && npm --prefix admin run build"
+  },
+  "type": "module",
+  "version": "0.1.0"
+}

@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Foxza AI</title>
+<style>
+:root{
+  --bg:#000; --panel:#0a0f0c; --panel2:#0f1812; --green:#00f26b; --green2:#00c455;
+  --white:#fff; --muted:#7f9a88; --red:#ff3d57; --line:rgba(0,242,107,.22);
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+body{background:var(--bg);color:var(--white);font-family:system-ui,-apple-system,"Segoe UI","Noto Sans Bengali",sans-serif;min-height:100vh;overflow-x:hidden}
+#grid{position:fixed;inset:0;z-index:0;opacity:.5;
+  background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);
+  background-size:42px 42px;mask-image:radial-gradient(ellipse at 50% 20%,#000 0%,transparent 70%);
+  -webkit-mask-image:radial-gradient(ellipse at 50% 20%,#000 0%,transparent 70%)}
+#glow{position:fixed;top:-120px;left:50%;transform:translateX(-50%);width:520px;height:320px;background:radial-gradient(closest-side,rgba(0,242,107,.28),transparent);z-index:0;pointer-events:none}
+.app{position:relative;z-index:1;max-width:480px;margin:0 auto;padding:18px 16px 40px}
+header{text-align:center;padding:10px 0 6px}
+.logo svg{width:110px;height:110px;filter:drop-shadow(0 0 14px rgba(0,242,107,.55))}
+.brand{font-weight:900;letter-spacing:3px;font-size:30px;margin-top:2px}
+.brand span{color:var(--green);text-shadow:0 0 16px rgba(0,242,107,.7)}
+.tag{color:var(--muted);font-size:12px;letter-spacing:2px;margin-top:4px;display:flex;align-items:center;justify-content:center;gap:6px}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 10px var(--green);animation:pulse 1.4s infinite}
+@keyframes pulse{50%{opacity:.25}}
+.testbar{margin:14px 0 4px;border:1px dashed var(--green);border-radius:10px;padding:8px 12px;text-align:center;font-size:12px;color:var(--green);background:rgba(0,242,107,.06)}
+.card{background:linear-gradient(160deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:18px;padding:18px;margin-top:16px;box-shadow:0 0 28px rgba(0,242,107,.06)}
+h2{font-size:15px;letter-spacing:1px;color:var(--green);margin-bottom:12px;display:flex;align-items:center;gap:8px}
+h2::before{content:"";width:4px;height:16px;background:var(--green);border-radius:2px;box-shadow:0 0 10px var(--green)}
+input[type=password]{width:100%;padding:15px;border-radius:12px;border:1px solid var(--line);background:#050806;color:#fff;font-size:18px;text-align:center;letter-spacing:6px;outline:none}
+input[type=password]:focus{border-color:var(--green);box-shadow:0 0 14px rgba(0,242,107,.35)}
+.btn{width:100%;border:none;cursor:pointer;padding:15px;border-radius:12px;font-weight:800;font-size:16px;letter-spacing:1px;color:#001a0b;background:linear-gradient(90deg,var(--green),#6dffa8);box-shadow:0 0 22px rgba(0,242,107,.45);margin-top:12px;transition:transform .1s}
+.btn:active{transform:scale(.98)}
+.btn.ghost{background:transparent;color:var(--green);border:1px solid var(--green);box-shadow:none}
+.err{color:var(--red);font-size:13px;text-align:center;margin-top:10px;min-height:16px}
+.tabs{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tab{padding:18px 8px;text-align:center;border-radius:14px;border:1px solid var(--line);background:#050806;cursor:pointer;font-weight:800;letter-spacing:1px}
+.tab small{display:block;color:var(--muted);font-weight:500;margin-top:4px;font-size:11px}
+.tab.active{border-color:var(--green);color:var(--green);box-shadow:0 0 18px rgba(0,242,107,.35) inset,0 0 14px rgba(0,242,107,.25)}
+.search{width:100%;padding:12px 14px;border-radius:10px;border:1px solid var(--line);background:#050806;color:#fff;outline:none;margin-bottom:10px;font-size:14px}
+.cats{display:flex;gap:6px;overflow-x:auto;margin-bottom:10px;padding-bottom:4px}
+.cat{flex:none;padding:6px 12px;border-radius:20px;border:1px solid var(--line);font-size:12px;cursor:pointer;color:var(--muted)}
+.cat.active{background:var(--green);color:#001a0b;border-color:var(--green);font-weight:700}
+.pairs{display:grid;grid-template-columns:1fr 1fr;gap:8px;max-height:310px;overflow-y:auto;padding-right:2px}
+.pair{padding:11px 8px;border-radius:10px;border:1px solid var(--line);background:#050806;font-size:13px;text-align:center;cursor:pointer}
+.pair.active{border-color:var(--green);background:rgba(0,242,107,.12);color:var(--green);font-weight:700;box-shadow:0 0 12px rgba(0,242,107,.3)}
+.tfs{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.tf{padding:11px 0;text-align:center;border-radius:10px;border:1px solid var(--line);cursor:pointer;font-weight:700;font-size:13px;background:#050806}
+.tf.active{background:var(--green);color:#001a0b;border-color:var(--green)}
+.scan{display:none;text-align:center;padding:22px 0}
+.scan .ring{width:74px;height:74px;margin:0 auto 12px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--green);animation:spin 0.9s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.scan p{color:var(--muted);font-size:13px;min-height:18px}
+.result{display:none;text-align:center;padding:6px 0}
+.result .pairname{font-size:13px;color:var(--muted);letter-spacing:1px}
+.dir{font-size:44px;font-weight:900;letter-spacing:4px;margin:8px 0}
+.dir.up{color:var(--green);text-shadow:0 0 22px rgba(0,242,107,.8)}
+.dir.down{color:var(--red);text-shadow:0 0 22px rgba(255,61,87,.8)}
+.meta{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.meta div{background:#050806;border:1px solid var(--line);border-radius:10px;padding:10px;font-size:12px;color:var(--muted)}
+.meta b{display:block;color:#fff;font-size:15px;margin-top:3px}
+.mtg{margin-top:10px;font-size:12px;color:var(--muted);line-height:1.6}
+.warn{margin-top:22px;text-align:center;font-size:11px;color:var(--muted);line-height:1.7}
+.hidden{display:none}
+</style>
+</head>
+<body>
+<div id="grid"></div><div id="glow"></div>
+
+<div class="app">
+  <header>
+    <div class="logo">
+      <!-- Foxza logo (SVG recreation) -->
+      <svg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+        <polygon points="18,30 98,30 98,52 76,52 76,150 54,150 54,52 18,52" fill="#fff"/>
+        <polygon points="104,30 182,30 168,52 126,52 126,66 160,66 150,86 126,86 126,100 108,100" fill="#00f26b"/>
+        <g stroke-width="2.5">
+          <line x1="86" y1="88" x2="86" y2="132" stroke="#00f26b"/><rect x="81" y="98" width="10" height="26" fill="#00f26b"/>
+          <line x1="104" y1="74" x2="104" y2="122" stroke="#fff"/><rect x="99" y="86" width="10" height="26" fill="#fff"/>
+          <line x1="122" y1="96" x2="122" y2="136" stroke="#00f26b"/><rect x="117" y="104" width="10" height="24" fill="#00f26b"/>
+        </g>
+        <path d="M62 160 C95 160 135 148 160 116" stroke="#00f26b" stroke-width="5" fill="none" stroke-linecap="round"/>
+        <polygon points="166,106 168,126 148,118" fill="#00f26b"/>
+      </svg>
+    </div>
+    <div class="brand">FOXZA <span>AI</span></div>
+    <div class="tag"><span class="dot"></span> TRADE WITH FOXZA</div>
+  </header>
+
+  <div class="testbar" style="border-style:solid;font-weight:700;font-size:13px;line-height:1.6">
+    📢 নির্দেশিকা: এই বটটি শুধুমাত্র <span style="color:#fff">Pocket Option</span> ব্রোকারের জন্য প্রযোজ্য। অন্য কোনো ব্রোকারে এর সিগন্যাল ব্যবহার করবেন না।
+  </div>
+  <div class="testbar">⚠ টেস্ট ভার্সন — শুধুমাত্র ডেমো অ্যাকাউন্টে ব্যবহার করুন</div>
+
+  <!-- LOGIN -->
+  <section id="login" class="card">
+    <h2>অ্যাক্সেস পাসওয়ার্ড</h2>
+    <input id="un" type="text" placeholder="ইউজারনেম (admin)" autocomplete="username" style="width:100%;padding:13px;border-radius:12px;border:1px solid var(--line);background:#050806;color:#fff;font-size:15px;text-align:center;outline:none;margin-bottom:10px">
+    <input id="pw" type="password" placeholder="••••••••" autocomplete="off">
+    <div id="turnstile" style="display:flex;justify-content:center;margin-top:12px"></div>
+    <button class="btn" onclick="login()">প্রবেশ করুন</button>
+    <div class="err" id="err"></div>
+  </section>
+
+  <!-- MAIN -->
+  <div id="main" class="hidden">
+    <section class="card">
+      <h2>সেক্টর বাছাই করুন</h2>
+      <div class="tabs">
+        <div class="tab active" id="modeBIN" onclick="setMode('BIN')">বাইনারি<small>UP / DOWN • সময়ভিত্তিক</small></div>
+        <div class="tab" id="modeFX" onclick="setMode('FX')">ফরেক্স<small>BUY / SELL • SL &amp; TP</small></div>
+      </div>
+      <div class="mtg" id="modeNote" style="text-align:center"></div>
+    </section>
+
+    <section class="card" id="marketCard">
+      <h2>মার্কেট বাছাই করুন</h2>
+      <div class="tabs">
+        <div class="tab active" id="tabOTC" onclick="setMarket('OTC')">OTC মার্কেট<small>২৪/৭ চালু</small></div>
+        <div class="tab" id="tabREAL" onclick="setMarket('REAL')">রিয়েল মার্কেট<small>সোম–শুক্র</small></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>পেয়ার সিলেক্ট করুন</h2>
+      <input class="search" id="search" placeholder="🔍 পেয়ার খুঁজুন (যেমন EUR, BTC, Gold)" oninput="renderPairs()">
+      <div class="cats" id="cats"></div>
+      <div class="pairs" id="pairs"></div>
+    </section>
+
+    <section class="card">
+      <h2 id="tfTitle">এক্সপায়ারি টাইম</h2>
+      <div class="tfs" id="tfs"></div>
+    </section>
+
+    <section class="card">
+      <h2>লাইভ সিগন্যাল</h2>
+      <div id="closedBar" style="display:none;border:1px solid var(--red);background:rgba(255,61,87,.08);color:var(--red);border-radius:10px;padding:12px;text-align:center;font-size:13px;line-height:1.6;margin-bottom:10px">
+        🔒 রিয়েল মার্কেট এখন বন্ধ (শনি ও রবিবার)।<br>এই সময়ে রিয়েল মার্কেটে সিগন্যাল দেওয়া হয় না। সোমবার আবার চালু হবে।<br>বাইনারিতে <b>OTC মার্কেট</b> ২৪/৭ চালু আছে।
+      </div>
+      <div id="shotWrap" style="margin-bottom:12px;border:1px dashed var(--green);border-radius:12px;padding:12px;background:rgba(0,242,107,.05)">
+        <div class="mtg" style="margin:0 0 8px;text-align:left">
+          📷 <b style="color:#fff">চার্ট স্ক্রিনশট দিয়ে সিগন্যাল:</b> Pocket Option-এর ক্যান্ডেল চার্টের স্ক্রিনশট (কমপক্ষে ২০–৩০টি ক্যান্ডেল, সবুজ/লাল ক্যান্ডেল স্পষ্ট) আপলোড করলেই বট বিশ্লেষণ করে সঙ্গে সঙ্গে সিগন্যাল দেবে। সিগন্যাল <b style="color:#fff">পরবর্তী ক্যান্ডেলের</b> জন্য।
+        </div>
+        <label class="btn" style="display:block;text-align:center;margin-top:0">📷 স্ক্রিনশট আপলোড করুন
+          <input id="shotInput" type="file" accept="image/*" style="display:none">
+        </label>
+        <div id="shotStat" class="mtg" style="text-align:center"></div>
+        <canvas id="shotCanvas" style="display:none"></canvas>
+      </div>
+      <div id="pasteWrap" style="display:none;margin-bottom:10px">
+        <div class="mtg" style="margin:0 0 6px;text-align:left">
+          📋 <b style="color:#fff">OTC অ্যানালাইসিস:</b> Pocket Option চার্ট থেকে সাম্প্রতিক ক্লোজিং প্রাইসগুলো (পুরনো থেকে নতুন, কমপক্ষে ৩০টি) এখানে পেস্ট করুন। কমা, স্পেস বা নতুন লাইন দিয়ে আলাদা করা যাবে। পেস্ট করলে বট সেই ডাটাই বিশ্লেষণ করবে।
+        </div>
+        <textarea id="pasteBox" rows="4" placeholder="1.08312 1.08325 1.08301 ..." style="width:100%;padding:10px;border-radius:10px;border:1px solid var(--line);background:#050806;color:#fff;font-size:13px;outline:none;resize:vertical"></textarea>
+      </div>
+      <button class="btn" id="goBtn" onclick="getSignal()">⚡ সিগন্যাল নিন</button>
+      <div class="scan" id="scan"><div class="ring"></div><p id="scanTxt"></p></div>
+      <div class="result" id="result">
+        <div class="pairname" id="rPair"></div>
+        <div class="dir" id="rDir"></div>
+        <div class="meta" id="metaBin">
+          <div>এন্ট্রি টাইম<b id="rEntry"></b></div>
+          <div>এক্সপায়ারি<b id="rExp"></b></div>
+          <div>টাইমফ্রেম<b id="rTf"></b></div>
+          <div>স্ট্রেংথ<b id="rStr"></b></div>
+        </div>
+        <div class="meta" id="metaFx" style="display:none">
+          <div>এন্ট্রি<b>মার্কেট প্রাইস</b></div>
+          <div>টাইমফ্রেম<b id="fTf"></b></div>
+          <div>স্টপ লস (SL)<b id="fSL" style="color:var(--red)"></b></div>
+          <div>টেক প্রফিট ১ (TP1)<b id="fTP1" style="color:var(--green)"></b></div>
+          <div>টেক প্রফিট ২ (TP2)<b id="fTP2" style="color:var(--green)"></b></div>
+          <div>রিস্ক : রিওয়ার্ড<b id="fRR"></b></div>
+          <div style="grid-column:1/3">সিগন্যাল সময়<b id="fTime"></b></div>
+        </div>
+        <div class="mtg" id="rWhy"></div>
+        <button class="btn ghost" onclick="resetSignal()">নতুন সিগন্যাল</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>সিগন্যাল হিস্ট্রি</h2>
+      <div id="history" class="mtg">লোড হচ্ছে...</div>
+      <button class="btn ghost" onclick="loadHistory()">হিস্ট্রি রিফ্রেশ</button>
+      <button class="btn ghost" onclick="logout()">লগআউট</button>
+    </section>
+  </div>
+
+  <div class="warn">
+    এটি একটি টেস্ট ভার্সন। সিগন্যাল লাভের গ্যারান্টি নয়; ট্রেডিংয়ে ঝুঁকি আছে।<br>
+    আগে ডেমো অ্যাকাউন্টে যাচাই করুন। &copy; Foxza AI Community
+  </div>
+</div>
+
+<script>
+/* Foxza AI dynamic frontend — same design as original static version.
+   Password check + signal logic now run on the server (Cloudflare Worker).
+   Screenshot/paste analysis stays client-side only to extract closes,
+   which are sent to POST /api/signal. No simulated signals. */
+
+const C = {
+ "ফরেক্স মেজর": ["EUR/USD","GBP/USD","USD/JPY","AUD/USD","USD/CAD","USD/CHF","NZD/USD"],
+ "ফরেক্স ক্রস": ["EUR/GBP","EUR/JPY","GBP/JPY","AUD/JPY","AUD/CAD","AUD/CHF","CAD/JPY","CHF/JPY","EUR/AUD","EUR/CAD","EUR/CHF","GBP/AUD","GBP/CAD","GBP/CHF","NZD/JPY","AUD/NZD","CAD/CHF","EUR/NZD","GBP/NZD","NZD/CAD","NZD/CHF"],
+ "এক্সোটিক": ["USD/BDT","USD/INR","USD/PKR","USD/IDR","USD/PHP","USD/THB","USD/SGD","USD/ZAR","USD/TRY","USD/MXN","USD/BRL","USD/ARS","USD/COP","USD/EGP","USD/NGN","USD/DZD","USD/CNH","USD/RUB","USD/VND","USD/MYR","USD/CLP","USD/HKD"],
+ "ক্রিপ্টো": ["Bitcoin","Ethereum","Litecoin","Ripple","Solana","Dogecoin","Cardano","Polkadot","Chainlink","Toncoin","Avalanche","BNB","TRON","Polygon"],
+ "কমোডিটি": ["Gold","Silver","Brent Oil","WTI Oil","Natural Gas","Platinum","Palladium"],
+ "স্টক": ["Apple","Microsoft","Tesla","Amazon","Google","Meta","Netflix","Nvidia","Intel","Boeing","McDonald's","Coca-Cola","Pfizer","Visa","Cisco","Johnson & Johnson"]
+};
+const ALIASES = {btc:"bitcoin",eth:"ethereum",ltc:"litecoin",xrp:"ripple",sol:"solana",doge:"dogecoin",
+ ada:"cardano",dot:"polkadot",link:"chainlink",ton:"toncoin",avax:"avalanche",trx:"tron",matic:"polygon",
+ gold:"gold",xau:"gold",silver:"silver",xag:"silver",oil:"oil"};
+const TFS_BIN = ["5s","15s","30s","1m","2m","3m","5m","10m"];
+const TFS_FX  = ["M5","M15","M30","H1","H4","D1"];
+const FX_CATS = ["ফরেক্স মেজর","ফরেক্স ক্রস","এক্সোটিক","কমোডিটি","ক্রিপ্টো"];
+let mode="BIN", market="OTC", cat="সব", pair=null, tf="1m";
+const TFS=()=>mode==="BIN"?TFS_BIN:TFS_FX;
+let shotData=null, shotTime=0;
+
+async function api(path, opts={}){
+  const res = await fetch(path, {headers:{"Content-Type":"application/json"}, credentials:"same-origin", ...opts});
+  const data = await res.json().catch(()=>({}));
+  if(!res.ok) throw new Error(data.error || "সার্ভারে সমস্যা হয়েছে, আবার চেষ্টা করো।");
+  return data;
+}
+
+// Cloudflare Turnstile human check (only renders when keys are configured on the server).
+let turnstileToken="", turnstileWidgetId=null, turnstileOn=false;
+async function initTurnstile(){
+  try{
+    const cfg=await fetch("/api/config").then(r=>r.json());
+    if(!cfg.turnstileEnabled || !cfg.turnstileSiteKey) return;
+    turnstileOn=true;
+    await new Promise((resolve,reject)=>{
+      const s=document.createElement("script");
+      s.src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+      s.async=true; s.onload=resolve; s.onerror=reject;
+      document.head.appendChild(s);
+    });
+    turnstileWidgetId=window.turnstile.render("#turnstile",{
+      sitekey:cfg.turnstileSiteKey, theme:"dark",
+      callback:t=>{turnstileToken=t;},
+      "expired-callback":()=>{turnstileToken="";},
+      "error-callback":()=>{turnstileToken="";}
+    });
+  }catch(e){ /* widget unavailable: server still enforces verification */ }
+}
+function resetTurnstile(){
+  turnstileToken="";
+  if(window.turnstile && turnstileWidgetId!==null) window.turnstile.reset(turnstileWidgetId);
+}
+initTurnstile();
+
+async function login(){
+  const err=document.getElementById("err"); err.textContent="";
+  if(turnstileOn && !turnstileToken){
+    err.textContent="মানুষ যাচাই (human check) সম্পন্ন হয়নি। নিচের চেকবক্সটা টিক দিয়ে আবার চেষ্টা করো।";
+    return;
+  }
+  try{
+    await api("/api/login",{method:"POST",body:JSON.stringify({
+      username:(document.getElementById("un").value||"admin").trim(),
+      password:document.getElementById("pw").value,
+      turnstileToken})});
+    showMain();
+  }catch(e){ err.textContent=e.message; resetTurnstile(); }
+}
+async function logout(){
+  try{ await api("/api/logout",{method:"POST"}); }catch(e){}
+  location.reload();
+}
+function showMain(){
+  document.getElementById("login").classList.add("hidden");
+  document.getElementById("main").classList.remove("hidden");
+  setMode("BIN"); loadHistory();
+}
+document.getElementById("pw").addEventListener("keydown",e=>{if(e.key==="Enter")login()});
+(async()=>{
+  try{ await api("/api/me"); showMain(); return; }catch(e){}
+  // First run: no users yet -> send to browser setup (no terminal needed).
+  try{
+    const s = await fetch("/api/setup/status").then(r=>r.json());
+    if(s.needsSetup) location.href = "/setup.html";
+  }catch(e){}
+})();
+
+function isWeekendBD(){
+  const d=new Intl.DateTimeFormat("en-US",{timeZone:"Asia/Dhaka",weekday:"short"}).format(new Date());
+  return d==="Sat"||d==="Sun";
+}
+function usesRealMarket(){ return mode==="FX" || (mode==="BIN" && market==="REAL"); }
+function marketClosed(){ return usesRealMarket() && isWeekendBD(); }
+function updateClosed(){
+  const closed=marketClosed();
+  document.getElementById("closedBar").style.display = closed ? "block" : "none";
+  const busy = document.getElementById("scan").style.display==="block"||document.getElementById("result").style.display==="block";
+  document.getElementById("goBtn").style.display = (closed||busy) ? "none" : "block";
+  if(closed) document.getElementById("result").style.display="none";
+}
+setInterval(()=>{ if(!document.getElementById("main").classList.contains("hidden")) updateClosed(); },30000);
+
+function setMode(m){
+  mode=m; pair=null; cat="সব"; tf = m==="BIN" ? "1m" : "H1";
+  document.getElementById("modeBIN").classList.toggle("active",m==="BIN");
+  document.getElementById("modeFX").classList.toggle("active",m==="FX");
+  document.getElementById("marketCard").style.display = m==="BIN" ? "block" : "none";
+  document.getElementById("tfTitle").textContent = m==="BIN" ? "এক্সপায়ারি টাইম" : "টাইমফ্রেম (চার্ট)";
+  document.getElementById("modeNote").textContent = m==="BIN"
+    ? "বাইনারি: নির্দিষ্ট সময়ে প্রাইস উপরে যাবে নাকি নিচে, সেই UP/DOWN সিগন্যাল।"
+    : "ফরেক্স: BUY/SELL সিগন্যাল, সাথে স্টপ লস ও টেক প্রফিট পিপস। এখানে এক্সপায়ারি নেই।";
+  renderCats(); renderPairs(); renderTfs(); resetSignal();
+}
+function setMarket(m){
+  market=m; pair=null;
+  document.getElementById("tabOTC").classList.toggle("active",m==="OTC");
+  document.getElementById("tabREAL").classList.toggle("active",m==="REAL");
+  renderPairs(); resetSignal();
+}
+function renderCats(){
+  const el=document.getElementById("cats"); el.innerHTML="";
+  ["সব",...(mode==="FX"?FX_CATS:Object.keys(C))].forEach(k=>{
+    const d=document.createElement("div"); d.className="cat"+(k===cat?" active":""); d.textContent=k;
+    d.onclick=()=>{cat=k;renderCats();renderPairs()}; el.appendChild(d);
+  });
+}
+function list(){
+  let arr=[]; for(const k in C){
+    if(mode==="FX" && !FX_CATS.includes(k)) continue;
+    if(cat==="সব"||cat===k) arr=arr.concat(C[k]);
+  }
+  let q=document.getElementById("search").value.trim().toLowerCase();
+  if(q){
+    const alias=ALIASES[q];
+    arr=arr.filter(x=>x.toLowerCase().includes(q) || (alias && x.toLowerCase().includes(alias)));
+  }
+  return arr.map(n=>(mode==="BIN"&&market==="OTC")?n+" OTC":n);
+}
+function renderPairs(){
+  const el=document.getElementById("pairs"); el.innerHTML="";
+  const items=list();
+  if(!items.length){
+    const d=document.createElement("div"); d.className="mtg";
+    d.style.gridColumn="1/3"; d.style.textAlign="center";
+    d.textContent="কোনো পেয়ার পাওয়া যায় নাই। অন্য নামে খুঁজুন (যেমন BTC, EUR, Gold)।";
+    el.appendChild(d); return;
+  }
+  items.forEach(n=>{
+    const d=document.createElement("div"); d.className="pair"+(n===pair?" active":""); d.textContent=n;
+    d.onclick=()=>{pair=n;renderPairs();resetSignal()}; el.appendChild(d);
+  });
+}
+function renderTfs(){
+  const el=document.getElementById("tfs"); el.innerHTML="";
+  TFS().forEach(t=>{
+    const d=document.createElement("div"); d.className="tf"+(t===tf?" active":""); d.textContent=t;
+    d.onclick=()=>{tf=t;renderTfs()}; el.appendChild(d);
+  });
+}
+
+function parsePasted(){
+  const el=document.getElementById("pasteBox"); if(!el) return null;
+  const nums=el.value.split(/[\s,;]+/).map(Number).filter(x=>isFinite(x)&&x>0);
+  return nums.length>=30 ? nums : null;
+}
+
+function analyzeShot(img){
+  const sc=Math.min(1,1200/img.width);
+  const w=Math.round(img.width*sc), h=Math.round(img.height*sc);
+  const cv=document.getElementById("shotCanvas"); cv.width=w; cv.height=h;
+  const ctx=cv.getContext("2d",{willReadFrequently:true}); ctx.drawImage(img,0,0,w,h);
+  const d=ctx.getImageData(0,0,w,h).data;
+  const cols=[];
+  for(let x=0;x<w;x++){
+    let gMin=1e9,gMax=-1,gN=0,rMin=1e9,rMax=-1,rN=0;
+    for(let y=0;y<h;y++){
+      const i=(y*w+x)*4, R=d[i], G=d[i+1], B=d[i+2];
+      if(G>140&&R<120&&G-R>60){gN++; if(y<gMin)gMin=y; if(y>gMax)gMax=y;}
+      else if(R>180&&G<130&&B<130&&R-G>80){rN++; if(y<rMin)rMin=y; if(y>rMax)rMax=y;}
+    }
+    if(gN>=3&&gN>=rN) cols.push({c:"g",top:gMin,bot:gMax});
+    else if(rN>=3) cols.push({c:"r",top:rMin,bot:rMax});
+    else cols.push(null);
+  }
+  const candles=[]; let grp=[], gap=0;
+  const flush=()=>{
+    if(grp.length>=2 && grp.length<=w/15){
+      const tops=grp.map(o=>o.top).sort((a,b)=>a-b), bots=grp.map(o=>o.bot).sort((a,b)=>a-b);
+      const m=Math.floor(grp.length/2);
+      if(bots[m]-tops[m] < h*0.5) candles.push({c:grp[0].c, top:tops[m], bot:bots[m]});
+    }
+    grp=[];
+  };
+  for(let x=0;x<w;x++){
+    const o=cols[x];
+    if(o && (!grp.length || grp[0].c===o.c)){ grp.push(o); gap=0; }
+    else if(o){ flush(); grp.push(o); gap=0; }
+    else if(grp.length){ gap++; if(gap>1){ flush(); gap=0; } }
+  }
+  flush();
+  return candles.map(k=>h-(k.c==="g"?k.top:k.bot));   // ক্লোজ লেভেল (উপরে = বেশি)
+}
+
+
+document.getElementById("shotInput").addEventListener("change",function(e){
+  const f=e.target.files[0]; if(!f) return;
+  const st=document.getElementById("shotStat"); st.style.color="var(--muted)";
+  st.textContent="স্ক্রিনশট বিশ্লেষণ হচ্ছে...";
+  const img=new Image();
+  img.onload=()=>{
+    const closes=analyzeShot(img); e.target.value="";
+    if(closes.length<20){
+      shotData=null; st.style.color="var(--red)";
+      st.textContent="❌ মাত্র "+closes.length+"টি ক্যান্ডেল চেনা গেছে (কমপক্ষে ২০ দরকার)। জুম করে বড় ও পরিষ্কার চার্টের স্ক্রিনশট দিন।";
+      return;
+    }
+    shotData={closes:closes.slice(-60), src:"চার্ট স্ক্রিনশট বিশ্লেষণ ("+closes.length+"টি ক্যান্ডেল)"};
+    shotTime=Date.now();
+    st.style.color="var(--green)"; st.textContent="✅ "+closes.length+"টি ক্যান্ডেল শনাক্ত হয়েছে, সিগন্যাল তৈরি হচ্ছে...";
+    getSignal();
+  };
+  img.onerror=()=>{st.style.color="var(--red)";st.textContent="❌ ছবিটি খোলা যায়নি।";};
+  img.src=URL.createObjectURL(f);
+});
+
+function pad(n){return String(n).padStart(2,"0")}
+function fmt(ms){const d=new Date(ms);return pad(d.getHours())+":"+pad(d.getMinutes())+":"+pad(d.getSeconds())}
+const STRENGTH_BN={strong:"শক্তিশালী",medium:"মাঝারি",weak:"দুর্বল"};
+
+async function getSignal(){
+  if(marketClosed()){updateClosed();alert("রিয়েল মার্কেট শনি ও রবিবার বন্ধ। এখন সিগন্যাল দেওয়া হবে না।");return}
+  if(!pair && !shotData){alert("পেয়ার সিলেক্ট করুন অথবা চার্টের স্ক্রিনশট আপলোড করুন।");return}
+  document.getElementById("goBtn").style.display="none";
+  document.getElementById("result").style.display="none";
+  const sc=document.getElementById("scan"); sc.style.display="block";
+  document.getElementById("scanTxt").textContent="সার্ভারে লাইভ ডাটা বিশ্লেষণ হচ্ছে...";
+  const payload={mode,market,tf,pair:pair||""};
+  if(shotData){ payload.closes=shotData.closes; payload.source=shotData.src; shotData=null; }
+  else { const pasted=parsePasted(); if(pasted && mode==="BIN" && market==="OTC"){
+    payload.closes=pasted; payload.source="আপনার দেওয়া প্রাইস ডাটা (পেস্ট করা)"; } }
+  try{
+    const s=await api("/api/signal",{method:"POST",body:JSON.stringify(payload)});
+    sc.style.display="none";
+    const dir=document.getElementById("rDir");
+    document.getElementById("rPair").textContent=s.pair+"  •  "+(mode==="BIN"?"বাইনারি":"ফরেক্স")+(s.testMode?"  •  ⚠ TEST MODE":"");
+    document.getElementById("metaBin").style.display = mode==="BIN" ? "grid" : "none";
+    document.getElementById("metaFx").style.display  = mode==="FX"  ? "grid" : "none";
+    if(s.direction==="NO_TRADE"){
+      dir.textContent="⏸ NO TRADE";
+      dir.className="dir"; dir.style.color="#ffb020"; dir.style.textShadow="0 0 22px rgba(255,176,32,.7)";
+    } else {
+      dir.style.color=""; dir.style.textShadow="";
+      dir.textContent = mode==="BIN" ? (s.direction==="UP"?"▲ UP (CALL)":"▼ DOWN (PUT)")
+                                     : (s.direction==="UP"?"▲ BUY":"▼ SELL");
+      dir.className="dir "+(s.direction==="UP"?"up":"down");
+    }
+    if(mode==="BIN"){
+      document.getElementById("rEntry").textContent=fmt(s.entryAt);
+      document.getElementById("rExp").textContent=fmt(s.expiryAt);
+      document.getElementById("rTf").textContent=s.timeframe;
+      document.getElementById("rStr").textContent=STRENGTH_BN[s.strength]||s.strength;
+    } else {
+      document.getElementById("fTf").textContent=s.timeframe;
+      document.getElementById("fSL").textContent=s.fx?s.fx.slPips+" pips":"—";
+      document.getElementById("fTP1").textContent=s.fx?s.fx.tp1Pips+" pips":"—";
+      document.getElementById("fTP2").textContent=s.fx?s.fx.tp2Pips+" pips":"—";
+      document.getElementById("fRR").textContent=s.fx?s.fx.rr:"—";
+      document.getElementById("fTime").textContent=fmt(s.entryAt);
+    }
+    document.getElementById("rWhy").innerHTML=s.reasons.map(x=>"• "+x).join("<br>")+
+      "<br><br><i>ডাটা সোর্স: "+s.source+"<br>ডেমো অ্যাকাউন্টে যাচাই করুন</i>";
+    document.getElementById("result").style.display="block";
+    loadHistory();
+  }catch(e){
+    sc.style.display="none";
+    document.getElementById("goBtn").style.display="block";
+    alert(e.message);
+  }
+}
+function resetSignal(){
+  document.getElementById("result").style.display="none";
+  document.getElementById("scan").style.display="none";
+  document.getElementById("goBtn").style.display="block";
+  document.getElementById("pasteWrap").style.display=(mode==="BIN"&&market==="OTC")?"block":"none";
+  updateClosed();
+}
+async function loadHistory(){
+  const el=document.getElementById("history"); if(!el) return;
+  try{
+    const {signals}=await api("/api/signals/history");
+    if(!signals.length){ el.textContent="এখনো কোনো সিগন্যাল নেওয়া হয়নি।"; return; }
+    el.innerHTML=signals.slice(0,10).map(s=>
+      "• "+s.pair+" ("+s.timeframe+") — <b style='color:#fff'>"+s.direction+"</b> • "+fmt(s.entry_at)+
+      (s.test_mode?" • TEST":"")+" • "+s.outcome).join("<br>");
+  }catch(e){ el.textContent="হিস্ট্রি লোড করা যায়নি।"; }
+}
+</script>
+</body>
+</html>

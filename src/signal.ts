@@ -168,8 +168,9 @@ export function analyzeCandles(candlesIn: Candle[]): SignalResult {
   }
 
   // Majority vote always gives UP/DOWN (no NO_TRADE in Binary Real).
-  // Tie/flat: EMA trend breaks it first, then RSI side; if both are
-  // exactly neutral, fall back to UP at weak strength.
+  // Every decision comes from the real candle data only — never random
+  // or fixed. Tie/flat: EMA trend breaks it first, then RSI side, then
+  // the last candle's own direction, then position in the fractal range.
   let direction: Direction;
   if (upVotes > downVotes) direction = "UP";
   else if (downVotes > upVotes) direction = "DOWN";
@@ -179,9 +180,17 @@ export function analyzeCandles(candlesIn: Candle[]): SignalResult {
   } else if (r !== 50) {
     direction = r > 50 ? "UP" : "DOWN";
     reasons.push("ভোট সমান — RSI দিয়ে সিদ্ধান্ত");
+  } else if (lastClose !== closes[closes.length - 2]) {
+    direction = lastClose > closes[closes.length - 2] ? "UP" : "DOWN";
+    reasons.push("ভোট সমান — শেষ ক্যান্ডেলের দিক দিয়ে সিদ্ধান্ত");
+  } else if (lastBearish && lastBullish && lastBearish.price > lastBullish.price) {
+    const pos = (lastClose - lastBullish.price) / (lastBearish.price - lastBullish.price);
+    direction = pos >= 0.5 ? "UP" : "DOWN";
+    reasons.push("ভোট সমান — fractal range-এ প্রাইসের অবস্থান দিয়ে সিদ্ধান্ত");
   } else {
+    // Literally identical flat data: no directional information exists.
     direction = "UP";
-    reasons.push("ভোট সমান ও মার্কেট সম্পূর্ণ ফ্ল্যাট — দুর্বল UP");
+    reasons.push("সম্পূর্ণ ফ্ল্যাট ডাটা — দুর্বল UP");
   }
 
   const score = upVotes - downVotes;

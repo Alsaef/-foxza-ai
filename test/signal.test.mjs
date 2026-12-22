@@ -91,7 +91,7 @@ test("binary real: EMA up + fractal breakout up gives UP", () => {
   for (let i = 0; i < 6; i++) { p += 0.45; closes.push(p); }        // break above that peak
   const r = analyzeCandles(toCandles(closes));
   assert.equal(r.direction, "UP", JSON.stringify(r.reasons));
-  assert.equal(r.strength, "medium"); // 2 of 3 agree
+  assert.equal(r.strength, "strong"); // Fractal + RSI(>50) + EMA all agree
 });
 
 test("binary real: EMA down + fractal breakout down gives DOWN", () => {
@@ -102,7 +102,7 @@ test("binary real: EMA down + fractal breakout down gives DOWN", () => {
   for (let i = 0; i < 6; i++) { p -= 0.45; closes.push(p); }
   const r = analyzeCandles(toCandles(closes));
   assert.equal(r.direction, "DOWN", JSON.stringify(r.reasons));
-  assert.equal(r.strength, "medium"); // 2 of 3 agree
+  assert.equal(r.strength, "strong"); // Fractal + RSI(<50) + EMA all agree
 });
 
 test("binary real: flat market gives NO_TRADE (not forced)", () => {
@@ -112,4 +112,31 @@ test("binary real: flat market gives NO_TRADE (not forced)", () => {
 
 test("binary real: too little data gives NO_TRADE", () => {
   assert.equal(analyzeCandles(toCandles([1, 2, 3])).direction, "NO_TRADE");
+});
+
+test("binary real: RSI trend vote — mid RSI 50-65 still votes UP", () => {
+  const closes = [100];
+  for (let i = 0; i < 80; i++) closes.push(closes[closes.length - 1] + (i % 2 ? -0.2 : 0.3));
+  const r = analyzeCandles(toCandles(closes));
+  assert.ok(r.rsi > 50 && r.rsi < 65, `rsi=${r.rsi}`);
+  assert.ok(r.reasons.some((x) => x.includes("৫০-এর উপরে")), JSON.stringify(r.reasons));
+});
+
+test("binary real: RSI trend vote — mid RSI 35-50 still votes DOWN", () => {
+  const closes = [200];
+  for (let i = 0; i < 80; i++) closes.push(closes[closes.length - 1] + (i % 2 ? 0.2 : -0.3));
+  const r = analyzeCandles(toCandles(closes));
+  assert.ok(r.rsi < 50 && r.rsi > 35, `rsi=${r.rsi}`);
+  assert.ok(r.reasons.some((x) => x.includes("৫০-এর নিচে")), JSON.stringify(r.reasons));
+});
+
+test("binary real: fractal inside-range top position votes UP (no breakout needed)", () => {
+  const closes = [];
+  let p = 100;
+  for (let i = 0; i < 50; i++) { p += 0.3; closes.push(p); }
+  for (let i = 0; i < 6; i++) { p -= 0.2; closes.push(p); }   // bearish fractal peak + trough
+  for (let i = 0; i < 4; i++) { p += 0.3; closes.push(p); }   // back near top, still below peak
+  const r = analyzeCandles(toCandles(closes));
+  assert.ok(r.reasons.some((x) => x.includes("উপরের অংশে")), JSON.stringify(r.reasons));
+  assert.equal(r.direction, "UP");
 });

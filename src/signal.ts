@@ -84,8 +84,10 @@ export function fractals(candles: Candle[], period = 2): Fractal[] {
  * Binary Real Market engine: Fractal + RSI + EMA, one vote each.
  * - Fractal: last close breaking above the most recent confirmed bearish
  *   fractal high votes UP; breaking below the most recent confirmed bullish
- *   fractal low votes DOWN; inside the fractal range = no vote.
- * - RSI(14) Wilder: <35 oversold votes UP, >65 overbought votes DOWN.
+ *   fractal low votes DOWN. Inside the fractal range, price in the top 35%
+ *   of the range votes UP and bottom 35% votes DOWN (buyers/sellers pushing
+ *   toward a breakout); the middle 30% = no vote, so flat markets stay quiet.
+ * - RSI(14) Wilder trend vote: >50 votes UP, <50 votes DOWN, =50 no vote.
  * - EMA: EMA(5) > EMA(21) votes UP, below votes DOWN, flat = no vote.
  * Direction needs >=2 agreeing votes; otherwise NO_TRADE.
  */
@@ -123,19 +125,31 @@ export function analyzeCandles(candlesIn: Candle[]): SignalResult {
   } else if (lastBullish && lastClose < lastBullish.price) {
     downVotes += 1;
     reasons.push("Fractal: শেষ ক্লোজ আগের bullish fractal low ভেঙে নিচে");
+  } else if (lastBearish && lastBullish && lastBearish.price > lastBullish.price) {
+    // Inside the fractal range: vote by where price sits in the range.
+    const pos = (lastClose - lastBullish.price) / (lastBearish.price - lastBullish.price);
+    if (pos >= 0.65) {
+      upVotes += 1;
+      reasons.push("Fractal: প্রাইস fractal range-এর উপরের অংশে (বায়ারদের চাপ)");
+    } else if (pos <= 0.35) {
+      downVotes += 1;
+      reasons.push("Fractal: প্রাইস fractal range-এর নিচের অংশে (সেলারদের চাপ)");
+    } else {
+      reasons.push("Fractal: প্রাইস fractal range-এর মাঝখানে, ভোট নেই");
+    }
   } else {
-    reasons.push("Fractal: প্রাইস fractal range-এর ভিতরে, ব্রেকআউট নেই");
+    reasons.push("Fractal: পর্যাপ্ত confirmed fractal নেই, ভোট নেই");
   }
 
-  // 2) RSI vote.
-  if (r < 35) {
+  // 2) RSI trend vote (50 line).
+  if (r > 50) {
     upVotes += 1;
-    reasons.push(`RSI ${r.toFixed(0)} : ওভারসোল্ড`);
-  } else if (r > 65) {
+    reasons.push(`RSI ${r.toFixed(0)} : ৫০-এর উপরে (আপট্রেন্ড)`);
+  } else if (r < 50) {
     downVotes += 1;
-    reasons.push(`RSI ${r.toFixed(0)} : ওভারবট`);
+    reasons.push(`RSI ${r.toFixed(0)} : ৫০-এর নিচে (ডাউনট্রেন্ড)`);
   } else {
-    reasons.push(`RSI ${r.toFixed(0)} : নিউট্রাল`);
+    reasons.push(`RSI ${r.toFixed(0)} : ঠিক ৫০, ভোট নেই`);
   }
 
   // 3) EMA vote.

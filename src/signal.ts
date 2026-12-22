@@ -1,7 +1,8 @@
 // Pure signal engine — no I/O, unit-testable with plain Node.
 // Binary Real Market: 3 backend-hidden indicators vote — Williams Fractal(2),
-// Wilder RSI(14), EMA(5) vs EMA(21). >=2 votes agreeing => UP/DOWN, else
-// NO_TRADE (never forced). Other modes keep the EMA/RSI/momentum scoring.
+// Wilder RSI(14), EMA(5) vs EMA(21). Majority vote always gives UP/DOWN
+// (no NO_TRADE); ties break by EMA trend, then RSI side. Other modes keep
+// the EMA/RSI/momentum scoring (which may still return NO_TRADE).
 // Indicator detail (reasons/score/rsi) stays server-side / admin-only.
 
 export type Direction = "UP" | "DOWN" | "NO_TRADE";
@@ -89,7 +90,9 @@ export function fractals(candles: Candle[], period = 2): Fractal[] {
  *   toward a breakout); the middle 30% = no vote, so flat markets stay quiet.
  * - RSI(14) Wilder trend vote: >50 votes UP, <50 votes DOWN, =50 no vote.
  * - EMA: EMA(5) > EMA(21) votes UP, below votes DOWN, flat = no vote.
- * Direction needs >=2 agreeing votes; otherwise NO_TRADE.
+ * Majority vote always decides UP/DOWN — never NO_TRADE. On a tie
+ * (including flat/no votes), EMA trend breaks it, then RSI side.
+ * Only insufficient data (<30 candles) returns NO_TRADE as an error case.
  */
 export function analyzeCandles(candlesIn: Candle[]): SignalResult {
   const candles = candlesIn.filter(
@@ -164,16 +167,27 @@ export function analyzeCandles(candlesIn: Candle[]): SignalResult {
     reasons.push("EMA(5) < EMA(21) : ডাউনট্রেন্ড");
   }
 
-  // >=2 of the 3 indicators agreeing decides; a lone opposing vote does
-  // not cancel two agreeing votes. No 2-vote agreement => NO_TRADE.
-  let direction: Direction = "NO_TRADE";
-  if (upVotes >= 2 && upVotes > downVotes) direction = "UP";
-  else if (downVotes >= 2 && downVotes > upVotes) direction = "DOWN";
-  else reasons.push("৩ ইন্ডিকেটরের অন্তত ২টা একমত নয় — NO TRADE");
+  // Majority vote always gives UP/DOWN (no NO_TRADE in Binary Real).
+  // Tie/flat: EMA trend breaks it first, then RSI side; if both are
+  // exactly neutral, fall back to UP at weak strength.
+  let direction: Direction;
+  if (upVotes > downVotes) direction = "UP";
+  else if (downVotes > upVotes) direction = "DOWN";
+  else if (fast !== slow) {
+    direction = fast > slow ? "UP" : "DOWN";
+    reasons.push("ভোট সমান — EMA ট্রেন্ড দিয়ে সিদ্ধান্ত");
+  } else if (r !== 50) {
+    direction = r > 50 ? "UP" : "DOWN";
+    reasons.push("ভোট সমান — RSI দিয়ে সিদ্ধান্ত");
+  } else {
+    direction = "UP";
+    reasons.push("ভোট সমান ও মার্কেট সম্পূর্ণ ফ্ল্যাট — দুর্বল UP");
+  }
 
   const score = upVotes - downVotes;
   const agreeing = Math.max(upVotes, downVotes);
-  const strength = agreeing >= 3 ? "strong" : agreeing === 2 ? "medium" : "weak";
+  const strength =
+    upVotes === downVotes ? "weak" : agreeing >= 3 ? "strong" : agreeing === 2 ? "medium" : "weak";
   return { direction, strength, score, rsi: r, emaFast: fast, emaSlow: slow, reasons };
 }
 

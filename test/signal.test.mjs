@@ -105,9 +105,18 @@ test("binary real: EMA down + fractal breakout down gives DOWN", () => {
   assert.equal(r.strength, "strong"); // Fractal + RSI(<50) + EMA all agree
 });
 
-test("binary real: flat market gives NO_TRADE (not forced)", () => {
+test("binary real: flat market still gives UP/DOWN, never NO_TRADE", () => {
   const closes = Array.from({ length: 80 }, (_, i) => 100 + (i % 2 ? 0.01 : -0.01));
-  assert.equal(analyzeCandles(toCandles(closes, 0.05)).direction, "NO_TRADE");
+  const r = analyzeCandles(toCandles(closes, 0.05));
+  assert.ok(r.direction === "UP" || r.direction === "DOWN", r.direction);
+  assert.equal(r.strength, "weak");
+});
+
+test("binary real: majority 1-0 still decides (no NO_TRADE)", () => {
+  // Gentle drift: at least one indicator votes, none should force NO_TRADE.
+  const closes = Array.from({ length: 80 }, (_, i) => 100 + i * 0.01 + (i % 2 ? 0.02 : -0.02));
+  const r = analyzeCandles(toCandles(closes, 0.05));
+  assert.notEqual(r.direction, "NO_TRADE", JSON.stringify(r.reasons));
 });
 
 test("binary real: too little data gives NO_TRADE", () => {

@@ -1,5 +1,8 @@
 // Pure signal engine — no I/O, unit-testable with plain Node.
-// EMA(5) vs EMA(21) trend + RSI(14) momentum. Weak/conflicting => NO_TRADE.
+// Binary Real Market: 3 backend-hidden indicators vote — Williams Fractal(2),
+// Wilder RSI(14), EMA(5) vs EMA(21). >=2 votes agreeing => UP/DOWN, else
+// NO_TRADE (never forced). Other modes keep the EMA/RSI/momentum scoring.
+// Indicator detail (reasons/score/rsi) stays server-side / admin-only.
 
 export type Direction = "UP" | "DOWN" | "NO_TRADE";
 
@@ -21,18 +24,143 @@ export function ema(values: number[], period: number): number {
   return e;
 }
 
+/** Wilder-smoothed RSI (matches TradingView RSI 14). */
 export function rsi(values: number[], period = 14): number {
   if (values.length < period + 1) return 50;
   let gain = 0;
   let loss = 0;
-  for (let i = values.length - period; i < values.length; i++) {
+  for (let i = 1; i <= period; i++) {
     const d = values[i] - values[i - 1];
     if (d > 0) gain += d;
     else loss -= d;
   }
+  gain /= period;
+  loss /= period;
+  for (let i = period + 1; i < values.length; i++) {
+    const d = values[i] - values[i - 1];
+    gain = (gain * (period - 1) + Math.max(d, 0)) / period;
+    loss = (loss * (period - 1) + Math.max(-d, 0)) / period;
+  }
   if (loss === 0) return gain === 0 ? 50 : 100;
   const rs = gain / loss;
   return 100 - 100 / (1 + rs);
+}
+
+export interface Candle {
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+}
+
+export interface Fractal {
+  index: number;
+  type: "bullish" | "bearish"; // bullish = trough (▲ below low), bearish = peak (▼ above high)
+  price: number;
+}
+
+/**
+ * Williams Fractals, period 2 (5 bars). A fractal is only confirmed once
+ * `period` bars exist on BOTH sides, so the newest possible fractal sits
+ * 2 bars behind the last candle — confirmed fractals only, never repainting.
+ */
+export function fractals(candles: Candle[], period = 2): Fractal[] {
+  const out: Fractal[] = [];
+  for (let i = period; i < candles.length - period; i++) {
+    let peak = true;
+    let trough = true;
+    for (let j = i - period; j <= i + period; j++) {
+      if (j === i) continue;
+      if (candles[j].high >= candles[i].high) peak = false;
+      if (candles[j].low <= candles[i].low) trough = false;
+    }
+    if (peak) out.push({ index: i, type: "bearish", price: candles[i].high });
+    if (trough) out.push({ index: i, type: "bullish", price: candles[i].low });
+  }
+  return out;
+}
+
+/**
+ * Binary Real Market engine: Fractal + RSI + EMA, one vote each.
+ * - Fractal: last close breaking above the most recent confirmed bearish
+ *   fractal high votes UP; breaking below the most recent confirmed bullish
+ *   fractal low votes DOWN; inside the fractal range = no vote.
+ * - RSI(14) Wilder: <35 oversold votes UP, >65 overbought votes DOWN.
+ * - EMA: EMA(5) > EMA(21) votes UP, below votes DOWN, flat = no vote.
+ * Direction needs >=2 agreeing votes; otherwise NO_TRADE.
+ */
+export function analyzeCandles(candlesIn: Candle[]): SignalResult {
+  const candles = candlesIn.filter(
+    (c) => [c.open, c.high, c.low, c.close].every((n) => Number.isFinite(n) && n > 0),
+  );
+  const closes = candles.map((c) => c.close);
+  if (closes.length < 30) {
+    return {
+      direction: "NO_TRADE",
+      strength: "weak",
+      score: 0,
+      rsi: 50,
+      emaFast: NaN,
+      emaSlow: NaN,
+      reasons: ["পর্যাপ্ত ডাটা নেই (কমপক্ষে ৩০টি ক্যান্ডেল দরকার)"],
+    };
+  }
+  const fast = ema(closes.slice(-30), 5);
+  const slow = ema(closes.slice(-60), 21);
+  const r = rsi(closes, 14);
+  const lastClose = closes[closes.length - 1];
+  let upVotes = 0;
+  let downVotes = 0;
+  const reasons: string[] = [];
+
+  // 1) Fractal vote (confirmed fractals only).
+  const fr = fractals(candles, 2);
+  const lastBearish = [...fr].reverse().find((f) => f.type === "bearish");
+  const lastBullish = [...fr].reverse().find((f) => f.type === "bullish");
+  if (lastBearish && lastClose > lastBearish.price) {
+    upVotes += 1;
+    reasons.push("Fractal: শেষ ক্লোজ আগের bearish fractal high ভেঙে উপরে");
+  } else if (lastBullish && lastClose < lastBullish.price) {
+    downVotes += 1;
+    reasons.push("Fractal: শেষ ক্লোজ আগের bullish fractal low ভেঙে নিচে");
+  } else {
+    reasons.push("Fractal: প্রাইস fractal range-এর ভিতরে, ব্রেকআউট নেই");
+  }
+
+  // 2) RSI vote.
+  if (r < 35) {
+    upVotes += 1;
+    reasons.push(`RSI ${r.toFixed(0)} : ওভারসোল্ড`);
+  } else if (r > 65) {
+    downVotes += 1;
+    reasons.push(`RSI ${r.toFixed(0)} : ওভারবট`);
+  } else {
+    reasons.push(`RSI ${r.toFixed(0)} : নিউট্রাল`);
+  }
+
+  // 3) EMA vote.
+  const trendGap = slow !== 0 ? Math.abs(fast - slow) / Math.abs(slow) : 0;
+  if (trendGap < 0.0002) {
+    reasons.push("EMA(5) ≈ EMA(21) : ট্রেন্ড নেই (ফ্ল্যাট মার্কেট)");
+  } else if (fast > slow) {
+    upVotes += 1;
+    reasons.push("EMA(5) > EMA(21) : আপট্রেন্ড");
+  } else {
+    downVotes += 1;
+    reasons.push("EMA(5) < EMA(21) : ডাউনট্রেন্ড");
+  }
+
+  // >=2 of the 3 indicators agreeing decides; a lone opposing vote does
+  // not cancel two agreeing votes. No 2-vote agreement => NO_TRADE.
+  let direction: Direction = "NO_TRADE";
+  if (upVotes >= 2 && upVotes > downVotes) direction = "UP";
+  else if (downVotes >= 2 && downVotes > upVotes) direction = "DOWN";
+  else reasons.push("৩ ইন্ডিকেটরের অন্তত ২টা একমত নয় — NO TRADE");
+
+  const score = upVotes - downVotes;
+  const agreeing = Math.max(upVotes, downVotes);
+  const strength = agreeing >= 3 ? "strong" : agreeing === 2 ? "medium" : "weak";
+  return { direction, strength, score, rsi: r, emaFast: fast, emaSlow: slow, reasons };
 }
 
 export function analyzeCloses(closes: number[]): SignalResult {

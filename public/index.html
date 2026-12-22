@@ -466,7 +466,11 @@ async function getSignal(){
       document.getElementById("fRR").textContent=s.fx?s.fx.rr:"—";
       document.getElementById("fTime").textContent=fmt(s.entryAt);
     }
-    document.getElementById("rWhy").innerHTML=s.reasons.map(x=>"• "+x).join("<br>")+
+    // Indicator logic is backend-hidden: user sees only the next-candle signal.
+    document.getElementById("rWhy").innerHTML=
+      (s.direction==="NO_TRADE"
+        ? "এখন পরিষ্কার সিগন্যাল নেই — এই ক্যান্ডেলে ট্রেড না করাই ভালো।"
+        : "পরের ক্যান্ডেলের জন্য সিগন্যাল তৈরি। এন্ট্রি টাইমে ট্রেড নিন।")+
       "<br><br><i>ডাটা সোর্স: "+s.source+"</i>";
     document.getElementById("result").style.display="block";
     loadHistory();

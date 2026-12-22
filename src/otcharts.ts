@@ -4,8 +4,11 @@
 // Response: { candles: [{open,high,low,close,volume,time}], count, open?, gaps? }
 // Note: Pocket Option OTC bar times are stamped UTC+2; closes order is what matters here.
 
+import type { Candle } from "./signal.ts";
+
 export interface CandleResult {
   closes: number[];
+  candles: Candle[]; // OHLC, oldest -> newest (Fractal needs highs/lows)
   open: boolean | null;
   source: string;
 }
@@ -95,13 +98,17 @@ export async function fetchCloses(
     );
   }
   const data: any = await res.json().catch(() => null);
-  const candles: any[] = Array.isArray(data?.candles) ? data.candles : [];
-  const closes = candles.map((c) => Number(c.close)).filter((n) => Number.isFinite(n) && n > 0);
+  const raw: any[] = Array.isArray(data?.candles) ? data.candles : [];
+  const candles: Candle[] = raw
+    .map((c) => ({ open: Number(c.open), high: Number(c.high), low: Number(c.low), close: Number(c.close) }))
+    .filter((c) => [c.open, c.high, c.low, c.close].every((n) => Number.isFinite(n) && n > 0));
+  const closes = candles.map((c) => c.close);
   if (closes.length < 30) {
     throw new LiveDataError("NOT_ENOUGH_DATA", "Live data যথেষ্ট পাওয়া যায়নি, আবার চেষ্টা করো।");
   }
   return {
     closes,
+    candles,
     open: typeof data.open === "boolean" ? data.open : null,
     source: venue === "otc" ? "OTCharts — Pocket Option OTC live feed" : "OTCharts — real forex feed",
   };

@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { getCookie, setCookie, deleteCookie } from "hono/cookie";
-import { analyzeCloses, nextCandleBoundary, volatilityPips } from "./signal.ts";
+import { analyzeCandles, analyzeCloses, nextCandleBoundary, volatilityPips, type Candle } from "./signal.ts";
 import { PAIRS, findPair } from "./pairs.ts";
 import { verifyPassword, hashPassword, newSessionToken, hashToken } from "./auth.ts";
 import { fetchCloses, LiveDataError, testOtchartsKey } from "./otcharts.ts";
@@ -243,6 +243,15 @@ function mockCloses(seedText: string): number[] {
   return out;
 }
 
+// Dev-only mock OHLC derived from mock closes (TEST mode only).
+function mockCandles(seedText: string): Candle[] {
+  const closes = mockCloses(seedText);
+  return closes.map((close, i) => {
+    const open = i === 0 ? close : closes[i - 1];
+    return { open, high: Math.max(open, close) + 0.15, low: Math.min(open, close) - 0.15, close };
+  });
+}
+
 app.post("/api/signal", requireAuth, async (c) => {
   const body = await c.req.json().catch(() => ({}));
   const mode = body.mode === "FX" ? "FX" : "BIN";
@@ -266,6 +275,7 @@ app.post("/api/signal", requireAuth, async (c) => {
     : [];
 
   let closes: number[];
+  let candles: Candle[] | null = null;
   let source: string;
   let testMode = false;
 
@@ -273,7 +283,8 @@ app.post("/api/signal", requireAuth, async (c) => {
     closes = userCloses;
     source = String(body.source || "তোমার দেওয়া ডাটা (স্ক্রিনশট/পেস্ট)");
   } else if (c.env.MOCK_DATA === "1") {
-    closes = mockCloses(pairName + tf);
+    candles = mockCandles(pairName + tf);
+    closes = candles.map((k) => k.close);
     source = "TEST MODE — mock data (আসল মার্কেট ডাটা নয়)";
     testMode = true;
   } else {
@@ -294,6 +305,7 @@ app.post("/api/signal", requireAuth, async (c) => {
         return c.json({ error: "এই pair এখন broker-এ বন্ধ আছে। অন্য pair চেষ্টা করো।", code: "PAIR_CLOSED" }, 423);
       }
       closes = result.closes;
+      candles = result.candles;
       source = result.source;
     } catch (e) {
       if (e instanceof LiveDataError) return c.json({ error: e.message, code: e.code }, 503);
@@ -301,7 +313,10 @@ app.post("/api/signal", requireAuth, async (c) => {
     }
   }
 
-  const result = analyzeCloses(closes);
+  const result =
+    mode === "BIN" && market === "REAL" && candles && candles.length >= 30
+      ? analyzeCandles(candles)
+      : analyzeCloses(closes);
   const now = Date.now();
   const entryAt = nextCandleBoundary(now, tfSeconds);
   const expiryAt = entryAt + tfSeconds * 1000;
@@ -330,11 +345,10 @@ app.post("/api/signal", requireAuth, async (c) => {
     mode,
     market,
     timeframe: tf,
-    direction: result.direction, // UP | DOWN | NO_TRADE
+    direction: result.direction, // UP | DOWN | NO_TRADE (next-candle signal only)
     strength: result.strength,
-    score: result.score,
-    rsi: Math.round(result.rsi),
-    reasons: result.reasons,
+    // score / rsi / reasons intentionally NOT returned: indicator logic is
+    // backend-hidden; full detail is stored in D1 and visible to admin only.
     entryAt,
     expiryAt,
     serverNow: now,
@@ -523,7 +537,7 @@ app.patch("/api/admin/users/:id", requireAdmin, async (c) => {
 app.get("/api/admin/signals", requireAdmin, async (c) => {
   const rows = await c.env.DB.prepare(
     `SELECT s.id, u.username, s.mode, s.market, s.pair, s.timeframe, s.direction,
-            s.strength, s.entry_at, s.expiry_at, s.source, s.test_mode, s.outcome, s.created_at
+            s.strength, s.score, s.rsi, s.reasons, s.entry_at, s.expiry_at, s.source, s.test_mode, s.outcome, s.created_at
      FROM signals s JOIN users u ON u.id = s.user_id ORDER BY s.id DESC LIMIT 100`,
   ).all();
   return c.json({ signals: rows.results });

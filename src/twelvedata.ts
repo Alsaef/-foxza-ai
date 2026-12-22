@@ -81,15 +81,17 @@ export async function fetchTwelveDataCloses(
   }
   const values: any[] = Array.isArray(data?.values) ? data.values : [];
   // Twelve Data returns newest first; signal engine wants oldest -> newest.
-  const closes = values
-    .map((v) => Number(v.close))
-    .filter((n) => Number.isFinite(n) && n > 0)
+  const candles = values
+    .map((v) => ({ open: Number(v.open), high: Number(v.high), low: Number(v.low), close: Number(v.close) }))
+    .filter((c) => [c.open, c.high, c.low, c.close].every((n) => Number.isFinite(n) && n > 0))
     .reverse();
+  const closes = candles.map((c) => c.close);
   if (closes.length < 30) {
     throw new LiveDataError("NOT_ENOUGH_DATA", "Real-market live data যথেষ্ট পাওয়া যায়নি, আবার চেষ্টা করো।");
   }
   return {
     closes,
+    candles,
     open: null,
     source: "Twelve Data — real forex feed (free plan, personal testing)",
   };
